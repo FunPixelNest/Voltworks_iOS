@@ -74,7 +74,8 @@ svg { display: block; }
 #board { position: fixed; left: 0; top: 0; z-index: 0; display: block; touch-action: none; pointer-events: auto; }
 #stage { pointer-events: none; } #fitBtn { pointer-events: auto; z-index: 5; }
 #app { pointer-events: none; } #app > * { pointer-events: auto; position: relative; z-index: 2; } #app > #stage { pointer-events: none; z-index: auto; }
-#tip, #hud .rb, #dock > * { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+/* no frosted-glass blur over the moving board: re-blurring every frame made play lag on big high-density phones */
+#tip, #hud .rb, #dock > * { -webkit-backdrop-filter: none; backdrop-filter: none; }
 #fitBtn { position: absolute; right: 8px; bottom: 8px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: .15em; color: var(--cyan);
   background: rgba(8,16,28,.9); border: 1px solid var(--edge-hi); clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
 #fitBtn svg { width: 16px; height: 16px; }
@@ -96,6 +97,7 @@ svg { display: block; }
 #clearBtn { font-family: var(--display); font-size: 12px; letter-spacing: .12em; padding: 4px 10px; color: var(--ink-soft); background: rgba(56,217,255,.08); border: 1px solid var(--edge); }
 #inv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow: hidden; align-content: start; min-height: 0; flex: 1; scrollbar-width: none; touch-action: none; }
 #inv::-webkit-scrollbar { display: none; }
+#inv.tight { gap: 6px; } #inv.tight .card { padding: 4px 4px 5px; gap: 1px; } #inv.tight .card .well { width: 42px; height: 42px; } #inv.tight .card .icon { width: 40px; height: 40px; }
 #trayHint { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 34px; height: 64px; display: grid; place-items: center; pointer-events: none; font: 700 34px var(--display); color: #fff;
   background: linear-gradient(90deg, rgba(8,16,28,0), rgba(8,16,28,.95) 60%); text-shadow: 0 0 10px #3fb8ff; animation: nudge 1s ease-in-out infinite; }
 #trayHint.down { right: 50%; top: auto; bottom: 0; transform: translateX(50%) rotate(90deg); }
@@ -140,7 +142,7 @@ svg { display: block; }
 .bigBtns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 .big { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: .2em; padding: 14px 40px; color: #ffe6b8; --cut: 14px;
   background: linear-gradient(180deg, rgba(255,160,48,.28), rgba(255,120,20,.12)); box-shadow: inset 0 0 0 1.5px #ffa030, inset 0 0 22px rgba(255,160,48,.35), 0 0 24px rgba(255,140,30,.35);
-  text-shadow: 0 0 10px rgba(255,170,60,.9); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  text-shadow: 0 0 10px rgba(255,170,60,.9);
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); transition: filter .15s, transform .08s; }
 .big:hover { filter: brightness(1.1); } .big:active { transform: translateY(1px); }
 .big.alt { color: #d6f6ff; background: linear-gradient(180deg, rgba(63,184,255,.22), rgba(40,120,230,.08)); box-shadow: inset 0 0 0 1.5px #3fb8ff, inset 0 0 22px rgba(63,184,255,.3), 0 0 22px rgba(40,150,255,.3); text-shadow: 0 0 10px rgba(80,190,255,.9); }
@@ -232,8 +234,6 @@ svg { display: block; }
 .acctCard input { width: 100%; box-sizing: border-box; padding: 12px 12px; font: 600 16px var(--body); color: var(--ink); background: rgba(3,7,14,.7); border: 1px solid rgba(63,184,255,.45); border-radius: 6px; }
 .acctCard input:focus { outline: 2px solid #3fb8ff; }
 .acctRow { display: flex; gap: 10px; } .acctRow .big { flex: 1; font-size: 16px; padding: 12px 10px; }
-#acctDel { display: block; margin: 6px auto 0; background: none; border: 0; color: #ff9c8a; font: 600 14px/1.2 var(--body, system-ui); text-decoration: underline; text-underline-offset: 3px; padding: 8px; cursor: pointer; }
-.mBtn.danger { background: linear-gradient(180deg, #ff6a5c, #e2453c); box-shadow: 0 4px 0 #9e231c; color: #fff; }
 #acctSkip { background: none; color: var(--ink-soft); font-family: var(--display); letter-spacing: .15em; text-decoration: underline; text-underline-offset: 4px; padding: 8px; }
 #acctMsg { min-height: 1.2em; color: #ffcf8a; text-align: center; font-weight: 600; font-size: 14px; }
 .acctPerks { margin: 0; padding: 0 0 0 18px; color: var(--ink-soft); font-weight: 500; line-height: 1.6; font-size: 14px; }
@@ -379,6 +379,13 @@ html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 #app.editing .playOnly { display: none !important; }
 #app:not(.testing) .testOnly { display: none !important; }
 #app.testing #hintBtn { display: none; }
+#app.skillz #hintBtn { display: none; }
+/* the Skillz app: only Play (Skillz tournaments) and How to play; no levels, dailies, editor, shop, ads or sign-in */
+#skNote { display: none; }
+body.skillzOnly .homeTop, body.skillzOnly .homeStats, body.skillzOnly #dailyCard, body.skillzOnly #editorBtn, body.skillzOnly #skillzBtn,
+body.skillzOnly #signRow, body.skillzOnly #tabbar, body.skillzOnly #hintBtn, body.skillzOnly #winLevels { display: none !important; }
+body.skillzOnly.menu .screen:not(#account) { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)) !important; }
+body.skillzOnly #skNote { display: block; max-width: 300px; margin: 14px auto 0; text-align: center; font-size: 14px; line-height: 1.4; opacity: .85; }
 #edStatus { font-family: var(--display); font-weight: 700; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--orange); padding: 4px 8px; border: 1px solid #7a4a1a; white-space: nowrap; }
 #edStatus.ok { color: #5dff8a; border-color: #1f6b3a; }
 #editDock { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; grid-column: 1 / -1; grid-row: 1 / -1; background: var(--panel); border-top: 2px solid var(--orange); }
@@ -648,7 +655,7 @@ body.menu #tabbar { display: flex; }
 
 /* gameplay page: the same bright blue as the menus, with faint rays; the board is a dark navy tray on top */
 body:not(.menu) { background: linear-gradient(180deg, #142b68 0%, #0f2257 50%, #0a1842 100%) !important; }
-#hud .rb:not(.hint), #tip, #dock > *:not(#trayHint), #lvlBox, .lvlPill { background: rgba(40,95,210,.42) !important; border-color: rgba(255,255,255,.14) !important; }
+#hud .rb:not(.hint), #tip, #dock > *:not(#trayHint), #lvlBox, .lvlPill { background: rgba(30,78,190,.78) !important; border-color: rgba(255,255,255,.14) !important; }
 #trayHint { background: linear-gradient(90deg, rgba(10,30,95,0), rgba(10,30,95,.9)) !important; }
 
 /* ===== shop, hints and ads ===== */
@@ -748,6 +755,21 @@ body.ads:not(.menu) #app { padding-bottom: calc(var(--adH, 56px) + env(safe-area
 #dailyCard.locked { background: linear-gradient(135deg, #5b5f8a, #3f4370); box-shadow: 0 5px 0 #2a2d52, 0 12px 24px rgba(10,10,40,.3); }
 #dailyCard.locked .dcIc { color: #c9cbe8; } #dailyCard.locked .dcTx small { color: #d6d8f2; } #dailyCard.locked .dcFlame { color: #e3e4f7; } #dailyCard.locked .dcFlame svg { width: 20px; height: 20px; }
 
+#community { justify-content: flex-start; }
+#community .wrap { width: min(560px, 100%); display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 100%; padding-bottom: 90px; box-sizing: border-box; }
+#community .head { display: flex; align-items: center; gap: 12px; }
+.cmSub { margin: 0; color: #d9e6ff; font: 600 14px/1.35 var(--body); }
+.cmSeg { display: flex; gap: 6px; background: rgba(0,20,70,.35); padding: 4px; border-radius: 14px; }
+.cmSeg button { flex: 1; border: 0; border-radius: 10px; padding: 9px 6px; background: transparent; color: #cfe0ff; font: 700 14px var(--body); }
+.cmSeg button.on { background: #ffd36b; color: #2a1a00; }
+.cmCard { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 12px 14px; border-radius: 16px; background: var(--c-card-hi); color: #fff; }
+.cmCard .nm { font: 700 16px/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmCard .meta { grid-column: 1; color: #bcd0f5; font: 600 12.5px/1.3 var(--body); }
+.cmCard .acts { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 6px; align-items: center; }
+.cmCard .acts button { border: 0; border-radius: 12px; padding: 9px 12px; font: 700 13px var(--body); background: rgba(255,255,255,.14); color: #fff; }
+.cmCard .acts .play { background: #ffb02e; color: #2a1a00; padding: 9px 16px; }
+.cmCard .acts .rep { background: transparent; color: #9fb4dc; padding: 9px 6px; font-size: 16px; }
+.cmMsg { color: #d9e6ff; font: 600 14px/1.4 var(--body); text-align: center; padding: 24px 8px; }
 #stats { justify-content: flex-start; }
 #stats .wrap { width: min(560px, 100%); display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 #stats .head { display: flex; align-items: center; gap: 12px; }
@@ -802,6 +824,9 @@ body.ads:not(.menu) #app { padding-bottom: calc(var(--adH, 56px) + env(safe-area
     <button id="playBtn" class="cta" type="button" aria-label="Play"><span class="ctaTx">Play</span><span class="ctaSub" id="playSub">Level 1</span></button>
     <button id="dailyCard" type="button"><span class="dcIc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M12 13.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3z" fill="currentColor"/></svg></span><span class="dcTx"><b>Daily Challenge</b><small id="dcSub">0/5 solved</small></span><span class="dcFlame"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8 0 4 3 7 7 7z"/></svg><b id="dcStreak">0</b></span></button>
     <button id="editorBtn" class="soft" type="button">Create your own level</button>
+    <button id="skillzBtn" class="soft" type="button" hidden>Compete for cash prizes</button>
+    <button id="skHow" class="soft" type="button" hidden>How to play</button>
+    <p id="skNote">Every player in a match gets the same 3 puzzles: Hard, Very hard and Expert. Fastest solver wins.</p>
     <div id="signRow">
       <button class="sso google" id="ssoBtn" type="button"><span class="ssoIc" aria-hidden="true">G</span><span class="ssoTx">Sign in with Google</span></button>
       <button class="sso signed" id="ssoDone" type="button" hidden><span class="ssoIc ok" aria-hidden="true">✓</span><span class="ssoTx" id="ssoWho">Signed in</span></button>
@@ -864,6 +889,14 @@ body.ads:not(.menu) #app { padding-bottom: calc(var(--adH, 56px) + env(safe-area
     <p class="shopNote" id="dNote"></p>
   </div>
 </section>
+<section id="community" class="screen" hidden>
+  <div class="wrap">
+    <div class="head"><button class="rb" id="cmBack" type="button" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h2>Community levels</h2></div>
+    <p class="cmSub">Levels made by players. Make your own in the editor, then Save to publish it here and get a code for friends.</p>
+    <div class="cmSeg" role="tablist"><button type="button" data-o="new" class="on">Newest</button><button type="button" data-o="plays">Most played</button><button type="button" data-o="mine">Mine</button></div>
+    <div id="cmList"></div>
+  </div>
+</section>
 <section id="stats" class="screen" hidden>
   <div class="wrap">
     <div class="head"><button class="rb" id="stBack" type="button" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><h2>Studio Stats</h2><button class="pill" id="stRefresh" type="button" style="margin-left:auto">Refresh</button></div>
@@ -914,7 +947,6 @@ body.ads:not(.menu) #app { padding-bottom: calc(var(--adH, 56px) + env(safe-area
     <div id="acctInView" hidden>
       <p id="acctWho"></p>
       <div class="acctRow"><button class="big alt" id="acctSync" type="button">Sync now</button><button class="big alt" id="acctOutBtn" type="button">Sign out</button></div>
-      <button id="acctDel" type="button">Delete account</button>
     </div>
     <div id="acctMsg"></div>
     <button id="acctSkip" type="button">Skip for now</button>
@@ -944,11 +976,13 @@ body.ads:not(.menu) #app { padding-bottom: calc(var(--adH, 56px) + env(safe-area
 <div id="toast" hidden></div>
 
 <script>
+/*FLAGS*/
 /*ENGINE*/
 /*LEVELS*/
 /*PAINT*/
 /*DAILY*/
 /*CLOUD*/
 /*MONEY*/
+/*SKILLZ*/
 /*APP*/
 </script>

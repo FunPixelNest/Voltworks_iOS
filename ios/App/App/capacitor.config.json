@@ -1,5 +1,5 @@
 {
-	"appId": "com.funpixelnest.circuitforge",
+	"appId": "com.funpixelnest.circuitforge.skillz.ios",
 	"appName": "Circuit Forge",
 	"webDir": "www",
 	"backgroundColor": "#070a14",
@@ -11,23 +11,12 @@
 		"preferredContentMode": "mobile"
 	},
 	"plugins": {
-		"SocialLogin": {
-			"providers": {
-				"google": true,
-				"apple": true,
-				"facebook": false,
-				"twitter": false
-			}
-		},
 		"SystemBars": {
 			"hidden": true
 		}
 	},
 	"packageClassList": [
-		"AdMobPlugin",
 		"AppPlugin",
-		"HapticsPlugin",
-		"SocialLoginPlugin",
-		"NativePurchasesPlugin"
+		"HapticsPlugin"
 	]
 }

@@ -10,8 +10,8 @@ const MONEY_CONFIG = {
   ads: {
     // Circuit Forge (Android) in AdMob, app ID ca-app-pub-5089346574611451~3181167188
     android: { banner: 'ca-app-pub-5089346574611451/1354126370', rewarded: 'ca-app-pub-5089346574611451/6670032239', interstitial: 'ca-app-pub-5089346574611451/9091969417' },
-    // Circuit Forge (iOS) in AdMob, app ID ca-app-pub-5089346574611451~6123839960
-    ios: { banner: 'ca-app-pub-5089346574611451/5274239834', rewarded: 'ca-app-pub-5089346574611451/8528631122', interstitial: 'ca-app-pub-5089346574611451/1485756807' },
+    // iOS: still Google's test units until the iOS app is added in AdMob
+    ios: { banner: 'ca-app-pub-3940256099942544/2435281174', rewarded: 'ca-app-pub-3940256099942544/1712485313', interstitial: 'ca-app-pub-3940256099942544/4411468910' },
   },
   interstitialFromLevel: 6,   // full-screen ads between levels start after this level (1-based)
   interstitialEvery: 3,       // one after every 3 levels won
@@ -36,9 +36,9 @@ const REMOTE_KEYS = {
 // Store products. Create these IDs in Google Play Console and App Store Connect. The prices here are only
 // shown in the browser preview: the app shows the store's own localised price.
 const PRODUCTS = [
-  { key: 'forge', id: 'cf_forge_pack', once: true, name: 'Forge Pack', desc: 'No ads, all 100 levels unlocked and 50 hints', price: '$6.99', hints: 50, noAds: true, all: true, tag: 'Best deal' },
+  { key: 'forge', id: 'cf_forge_pack', once: true, name: 'Forge Pack', desc: 'No ads, every level unlocked and 50 hints', price: '$6.99', hints: 50, noAds: true, all: true, tag: 'Best deal' },
   { key: 'noads', id: 'cf_remove_ads', once: true, name: 'Remove Ads', desc: 'No banners and no ads between levels, forever', price: '$2.99', noAds: true },
-  { key: 'all', id: 'cf_unlock_levels', once: true, name: 'Unlock All Levels', desc: 'Play any of the 100 levels right away', price: '$3.99', all: true },
+  { key: 'all', id: 'cf_unlock_levels', once: true, name: 'Unlock All Levels', desc: 'Play any level right away, including new ones', price: '$3.99', all: true },
   { key: 'h5', id: 'cf_hints_5', name: '5 Hints', price: '$0.99', hints: 5 },
   { key: 'h15', id: 'cf_hints_15', name: '15 Hints', price: '$1.99', hints: 15, tag: 'Save 33%' },
   { key: 'h40', id: 'cf_hints_40', name: '40 Hints', price: '$3.99', hints: 40, tag: 'Save 50%' },
@@ -56,8 +56,13 @@ const MONEY = (() => {
 
   // ---- hint wallet: free hints first, then bought ones ----
   function wallet() { const p = st(); if (!p.wallet) p.wallet = { free: MONEY_CONFIG.freeHints, bought: 0 }; return p.wallet; }
-  function hintsLeft() { const w = wallet(); return w.free + w.bought; }
-  function spendHint() { const w = wallet(); if (w.free > 0) w.free--; else if (w.bought > 0) w.bought--; else return false; H.save(); H.changed(); return true; }
+  // unlimited hints for accounts you grant it to (Firestore perks/{email}); remembered on the device until sign-out
+  let perks = (() => { try { return JSON.parse(localStorage.getItem('voltworks.perks') || '{}') || {}; } catch (e) { return {}; } })();
+  function setPerks(p) { perks = p || {}; try { localStorage.setItem('voltworks.perks', JSON.stringify(perks)); } catch (e) { } if (H && H.changed) H.changed(); }
+  const unlimited = () => !!perks.unlimitedHints;
+  const perk = k => !!perks[k];   // allLevels: every level open; dailies: daily challenges open without the teaching levels
+  function hintsLeft() { if (unlimited()) return Infinity; const w = wallet(); return w.free + w.bought; }
+  function spendHint() { if (unlimited()) return true; const w = wallet(); if (w.free > 0) w.free--; else if (w.bought > 0) w.bought--; else return false; H.save(); H.changed(); return true; }
   function addHints(n) { wallet().bought += n; H.save(); H.changed(); }
 
   // ---- ownership ----
@@ -88,6 +93,8 @@ const MONEY = (() => {
   }
   async function init(hooks) {
     H = hooks; wallet(); loadRemote();
+    // the Skillz app has no ads and no purchases (Skillz handles all money)
+    if (typeof SKILLZ_ONLY !== 'undefined' && SKILLZ_ONLY) { Object.assign(MONEY_CONFIG, { adsOn: false, bannerOn: false, interstitialOn: false, rewardedOn: false }); H.changed(); return; }
     if (!native) { H.changed(); return; }
     const AdMob = plug('AdMob');
     if (AdMob) {
@@ -230,5 +237,5 @@ const MONEY = (() => {
     });
   }
 
-  return { init, afterWin, native, rewardedOn, loadRemote, wallet, hintsLeft, spendHint, addHints, owned, adFree, banner, watchAd, buy, restore, products: () => PRODUCTS, sheet };
+  return { init, afterWin, native, rewardedOn, loadRemote, wallet, hintsLeft, setPerks, unlimited, perk, spendHint, addHints, owned, adFree, banner, watchAd, buy, restore, products: () => PRODUCTS, sheet };
 })();

@@ -167,9 +167,9 @@
   }
   function editable() { return G.sim && !G.sim.everOn && !G.won; }
   function loadLevel(i) {
-    G.custom = null; G.daily = null; G.testing = false;
+    G.skillz = null; G.custom = null; G.daily = null; G.testing = false;
     startView();
-    G.li = i; G.levelT0 = G.time; markDay(); G.placed = []; G.hintStep = 0; G.hintShow = null; G.ghosts = []; G.sel = null; G.parts = []; G.idle = 0; G.tutStep = 0;
+    G.li = i; G.levelT0 = G.time; markDay(); G.placed = []; G.hintStep = 0; G.hintShow = null; G.hintKeep = []; G.ghosts = []; G.sel = null; G.parts = []; G.idle = 0; G.tutStep = 0;
     rebuild();
     buildInventory();
     const lv = level();
@@ -194,7 +194,7 @@
     if (!G.sim || G.won) return;
     // switching OFF before the level is solved puts every part back where you placed it straight away,
     // so you can move things immediately (no waiting for the board to settle)
-    if (G.sim.on && !G.pendingWin) { sfx('off'); haptic('medium'); rebuild(); G.sweep = 1; updatePanel(); return; }
+    if (G.sim.on && !G.pendingWin) { if (G.skillz) skillzFail(); sfx('off'); haptic('medium'); rebuild(); G.sweep = 1; updatePanel(); return; }
     G.sim.setPower(!G.sim.on);
     sfx(G.sim.on ? 'on' : 'off'); haptic('medium');
     if (G.sim.on) { G.acc = TICK; G.sel = null; }
@@ -219,12 +219,16 @@
   // a glowing arrow at the tray edge whenever more parts are hidden off to the side, so nothing is ever missed
   function trayHint() {
     const box = $('#inv'), hint = $('#trayHint'); if (!hint) return;
+    // side tray (landscape): if the cards overflow the column a little, use slightly smaller cards so all of them fit
+    const side = !portraitMQ.matches;
+    if (side && !box.classList.contains('tight') && box.scrollHeight > box.clientHeight + 2) box.classList.add('tight');
+    else if (!side && box.classList.contains('tight')) box.classList.remove('tight');
     const ax = trayAxis();
-    const more = ax === 'x' ? box.scrollLeft + box.clientWidth < box.scrollWidth - 6 : ax === 'y' ? box.scrollTop + box.clientHeight < box.scrollHeight - 6 : false;
+    const more = ax === 'x' ? box.scrollLeft + box.clientWidth < box.scrollWidth - 2 : ax === 'y' ? box.scrollTop + box.clientHeight < box.scrollHeight - 2 : false;
     hint.hidden = !more; hint.classList.toggle('down', ax === 'y');
   }
   function buildInventory() {
-    const box = $('#inv'); box.innerHTML = ''; box.scrollLeft = 0; box.scrollTop = 0; box.style.setProperty('--rows', 1); requestAnimationFrame(trayHint);
+    const box = $('#inv'); box.innerHTML = ''; box.classList.remove('tight'); box.scrollLeft = 0; box.scrollTop = 0; box.style.setProperty('--rows', 1); requestAnimationFrame(trayHint);
     Object.keys(level().inv).forEach(t => {
       const b = document.createElement('button');
       b.className = 'card c-' + (CAT[t] || 'elec'); b.dataset.t = t; b.type = 'button';
@@ -272,17 +276,18 @@
     $('#title').hidden = s !== 'title';
     $('#levels').hidden = s !== 'levels';
     $('#account').hidden = s !== 'account';
-    $('#awards').hidden = s !== 'awards'; $('#leader').hidden = s !== 'leader'; $('#settings').hidden = s !== 'settings'; $('#shop').hidden = s !== 'shop'; $('#daily').hidden = s !== 'daily'; $('#stats').hidden = s !== 'stats';
-    const menu = ['title', 'levels', 'awards', 'leader', 'settings', 'shop', 'daily', 'stats'].includes(s);
+    $('#awards').hidden = s !== 'awards'; $('#leader').hidden = s !== 'leader'; $('#settings').hidden = s !== 'settings'; $('#shop').hidden = s !== 'shop'; $('#daily').hidden = s !== 'daily'; $('#stats').hidden = s !== 'stats'; $('#community').hidden = s !== 'community';
+    const menu = ['title', 'levels', 'awards', 'leader', 'settings', 'shop', 'daily', 'stats', 'community'].includes(s);
     document.body.classList.toggle('menu', menu);
     document.querySelectorAll('#tabbar .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === s));
     if (s === 'title') updateHome(); if (s === 'settings') updateSettings();
     if (typeof musicLevel === 'function') musicLevel();
-    if (s === 'awards') buildAwards(); if (s === 'leader') buildLeader(); if (s === 'title') updateTrophyBadge();
+    if (s === 'awards') buildAwards(); if (s === 'leader') buildLeader(); if (s === 'title') { updateTrophyBadge(); setTimeout(() => { try { prefetchLeader(); } catch (e) { } }, 1500); }
     if (s === 'levels') buildLevelGrid();
     if (s === 'shop') buildShop();
     if (s === 'daily') buildDaily();
     if (s === 'stats') buildStats();
+    if (s === 'community') buildCommunity();
     if (s === 'title') updateDailyCard();
     refreshBanner(); updateMoneyUI();
     if (s === 'title') { updateAcctChip(); if (typeof updateSignRow === 'function') updateSignRow(); }
@@ -293,10 +298,18 @@
     { name: 'Demolition Yard', sub: 'Balls, cannons and drills', from: 14, to: 17, cls: 'c-heat' },
     { name: 'Machine Works', sub: 'Lifters, teleporters and spies', from: 18, to: 24, cls: 'c-tool' },
     { name: 'Chain Reaction', sub: 'Two and three jumps of power', from: 25, to: 39, cls: 'c-elec' },
-    { name: 'Obstacle Course', sub: 'Clear the way, ignore the decoys', from: 40, to: 59, cls: 'c-heat' },
+    { name: 'Obstacle Course', sub: 'Clear the way for the power', from: 40, to: 59, cls: 'c-heat' },
     { name: 'Power Grid', sub: 'Bigger boards: pinch to zoom, drag to explore', from: 60, to: 79, cls: 'c-tool' },
     { name: 'Overload', sub: 'The hardest machines ever built', from: 80, to: 99, cls: 'c-bot' },
   ];
+  // Extreme levels 101-200 (extreme.js): five chapters of 20
+  [['Meltdown', 'Six-jump chain reactions'], ['Blackout', 'Big boards, long chains'], ['Fusion Core', 'Seven jumps to the core'], ['Storm Grid', 'Every part counts'], ['Singularity', 'The final 20: pure extreme']]
+    .forEach(([name, sub], k) => { const from = 100 + k * 20, to = Math.min(LEVELS.length - 1, from + 19); if (from < LEVELS.length) CHAPTERS.push({ name, sub, from, to, cls: ['c-heat', 'c-elec', 'c-tool', 'c-bot', 'c-heat'][k] }); });
+  // Robot levels 201-400 (the newer daily-pool levels, see dailies.js): ten chapters of 20, easiest first; the last two use the full-size board
+  [['Robot Academy', 'Spy Bots and Sound Bots join the team'], ['Copycat Lab', 'Find the robot your Spy Bot should copy'], ['Chime Works', 'Fan, chime, music: wake the Sound Bot'],
+   ['Moving Parts', 'Carriers, steam and wind'], ['Scrapyard', 'Clear the junk with the right robot'], ['Assembly Line', 'Longer chains, more robots'],
+   ['Night Shift', 'Charged parts on the move'], ['Robot Uprising', 'Seven jumps, three robots'], ['Giant Factory', 'Full-size boards, up to nine jumps'], ['Master Forge', 'The final 20: the biggest machines']]
+    .forEach(([name, sub], k) => { const from = 200 + k * 20, to = Math.min(LEVELS.length - 1, from + 19); if (from < LEVELS.length) CHAPTERS.push({ name, sub, from, to, cls: ['c-bot', 'c-tool', 'c-elec', 'c-heat'][k % 4] }); });
   function unlockedUpTo() { if (progress.all) return LEVELS.length - 1; let i = 0; while (i < LEVELS.length && progress.done[i] != null) i++; return Math.min(LEVELS.length - 1, i); }
   function starsFor(i) { return bestStars(i); }
   function buildLevelGrid() {
@@ -326,7 +339,7 @@
     if (!customs.length) sc.appendChild(buildMyLevels());
     if (!progress.all) {
       const card = document.createElement('div'); card.className = 'sCard unlockCard';
-      card.innerHTML = '<div class="sIc">' + ICON_LOCK + '</div><div class="sTx"><b>Unlock all 100 levels</b><span>Jump to any level, no waiting</span></div><button class="sBuy" type="button">' + priceOf('all') + '</button>';
+      card.innerHTML = '<div class="sIc">' + ICON_LOCK + '</div><div class="sTx"><b>Unlock all ' + LEVELS.length + ' levels</b><span>Jump to any level, no waiting</span></div><button class="sBuy" type="button">' + priceOf('all') + '</button>';
       card.querySelector('.sBuy').addEventListener('click', () => { actx(); sfx('pick'); MONEY.buy('all').then(r => { if (r === 'ok') buildLevelGrid(); }); });
       sc.insertBefore(card, sc.firstChild);
     }
@@ -339,6 +352,7 @@
     }
   }
   function showWin() {
+    if (G.skillz) return showSkillzWin();
     if (G.daily) return showDailyWin();
     if (G.custom) return showCustomWin();
     const used = G.hintStep;
@@ -372,12 +386,45 @@
   // Hint ladder: 1 gentle nudge -> 2 the key trick -> 3+ outline each part's square, one per tap
   // Hint = an animated hand that shows the next part to place: it drags the part from the tray (or from
   // the wrong square) to the right square, then taps it to turn it if it has to face another way.
+  // Which solution part the hint shows next. A part the player put on another square (or turned another way) still
+  // counts as right when the level can still be won with it there, so a hint never moves a part that already works.
+  function nextHintPart(lv) {
+    const dirOf = q => q[3] == null ? defaultDir(q[0]) : q[3];
+    const same = (p, q) => p.t === q[0] && p.x === q[1] && p.y === q[2] && p.d === dirOf(q);
+    const restSol = lv.sol.filter(q => !G.placed.some(p => same(p, q)));
+    if (!restSol.length) return null;
+    const exact = G.placed.filter(p => lv.sol.some(q => same(p, q)));
+    const others = G.placed.filter(p => !lv.sol.some(q => same(p, q)) && restSol.some(q => q[0] === p.t));
+    // a layout: the exact parts, the kept player parts, and the solution for everything else
+    const wins = kept => {
+      const drop = new Set(kept.map(k => k.si)), lay = exact.concat(kept.map(k => k.p)).map(p => ({ t: p.t, x: p.x, y: p.y, d: p.d }));
+      for (let i = 0; i < restSol.length; i++) {
+        if (drop.has(i)) continue; const q = restSol[i];
+        if (lay.some(p => p.x === q[1] && p.y === q[2])) return false;
+        lay.push({ t: q[0], x: q[1], y: q[2], d: dirOf(q) });
+      }
+      try { return layoutWins(lv, lay); } catch (e) { return false; }
+    };
+    let kept = [];
+    for (const p of others) {
+      for (let i = 0; i < restSol.length; i++) {
+        if (restSol[i][0] !== p.t || kept.some(k => k.si === i)) continue;
+        const tryK = kept.concat([{ p, si: i }]);
+        if (wins(tryK)) { kept = tryK; break; }
+      }
+    }
+    const left = restSol.filter((q, i) => !kept.some(k => k.si === i));
+    if (!left.length) { G.hintKeep = kept.map(k => k.p); return null; }
+    if (kept.length && !wins(kept)) kept = [];
+    G.hintKeep = kept.map(k => k.p);   // the hand never drags these: they already work where they are
+    return (kept.length ? left : restSol)[0];
+  }
   function hint() {
     actx(); G.idle = 0;
+    if (G.skillz) { toast('No hints in cash matches: every player gets the same puzzles.'); return; }
     const lv = level();
     if (G.sim.everOn) resetBoard();
-    const ok = s => G.placed.some(p => p.t === s[0] && p.x === s[1] && p.y === s[2] && p.d === (s[3] == null ? defaultDir(s[0]) : s[3]));
-    const s = lv.sol.find(q => !ok(q));
+    const s = nextHintPart(lv);
     if (!s) { toast('All parts are in place. Tap the Power Box!'); G.hintShow = { power: true, until: G.time + 6 }; return; }
     // hints cost one from the wallet (3 free for the whole game, then bought ones or a video ad);
     // showing the same part again in this level is free, and your own levels always have free hints
@@ -500,7 +547,14 @@
       inertia = { vx: (b[0] - a[0]) / dt * 16, vy: (b[1] - a[1]) / dt * 16 };
       return;
     }
-    if (g.kind === 'pan') { if (g.mode === 'pending') tapEmpty(g); return; }
+    if (g.kind === 'pan') {
+      if (g.mode === 'pending') tapEmpty(g);
+      else if (g.mode === 'pan' && !pinch && g.hist.length > 1) {   // let go mid-swipe: the board keeps gliding
+        const h = g.hist, a = h[0], b = h[h.length - 1], ms = b[2] - a[2];
+        if (ms > 0 && performance.now() - b[2] < 80) { const vx = (b[0] - a[0]) / ms * 1000, vy = (b[1] - a[1]) / ms * 1000; if (Math.hypot(vx, vy) > 150) panFling = { vx, vy }; }
+      }
+      return;
+    }
     if (g.mode === 'pending') { // tap
       if (g.kind === 'card') {
         if (!editable()) { lockedMsg(); return; }
@@ -539,7 +593,7 @@
     pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: VIEW.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   }
   cv.addEventListener('pointerdown', e => {
-    actx(); G.idle = 0; inertia = null;
+    actx(); G.idle = 0; inertia = null; stopViewAnim();
     if (G.screen !== 'play' && G.screen !== 'edit') return;
     const p = boardPt(e.clientX, e.clientY);
     touches.set(e.pointerId, p);
@@ -581,12 +635,16 @@
   });
   const touchEnd = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
   cv.addEventListener('pointerup', touchEnd); cv.addEventListener('pointercancel', touchEnd);
-  cv.addEventListener('wheel', e => { if (G.screen !== 'play') return; e.preventDefault(); const p = boardPt(e.clientX, e.clientY); zoomAt(p.x, p.y, VIEW.z * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  cv.addEventListener('wheel', e => {
+    if (G.screen !== 'play') return; e.preventDefault(); const p = boardPt(e.clientX, e.clientY);
+    const base = zoomAnim && !zoomAnim.fit ? zoomAnim.z : VIEW.z;   // wheel steps add up and the board glides to them
+    zoomTo(p.x, p.y, base * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018)));
+  }, { passive: false });
   function tapEmpty(g) {
     const now = performance.now(), c = g.cell;
     // the Power Box on the board is the switch: tap it to turn the power on or off
     if (c && c.inb && G.sim) { const o = G.sim.at(c.x, c.y); if (o && o.t === 'power') { lastTap = 0; togglePower(); return; } }
-    if (now - lastTap < 320) { lastTap = 0; const p = boardPt(g.x, g.y); if (VIEW.z > 1.03) resetView(); else zoomAt(p.x, p.y, 2); sfx('pick'); return; }
+    if (now - lastTap < 320) { lastTap = 0; const p = boardPt(g.x, g.y); if (VIEW.z > 1.03) fitView(); else zoomTo(p.x, p.y, 2); sfx('pick'); return; }
     lastTap = now;
     if (c && c.inb && G.sel && editable()) {
       if (invLeft(G.sel) > 0 && canPlace(c.x, c.y)) place(G.sel, c.x, c.y, defaultDir(G.sel));
@@ -693,7 +751,8 @@
   function checkAwards(quiet) {
     progress.awards = progress.awards || {}; const fresh = [];
     for (const A of AWARDS) { if (progress.awards[A.id]) continue; const [n, of] = A.prog(); if (n >= of) { progress.awards[A.id] = Date.now(); fresh.push(A); } }
-    if (fresh.length) { saveProgress(); if (!quiet) fresh.forEach((A, k) => setTimeout(() => awardPop(A), 400 + k * 2600)); updateTrophyBadge(); }
+    // three or more at once (for example when saved progress comes back on a new phone): one summary popup, not a long queue
+    if (fresh.length) { saveProgress(); if (!quiet) { if (fresh.length >= 3) setTimeout(() => awardPopMany(fresh), 400); else fresh.forEach((A, k) => setTimeout(() => awardPop(A), 400 + k * 2600)); } updateTrophyBadge(); }
     return fresh;
   }
   function awardPop(A) {
@@ -701,6 +760,13 @@
     el.innerHTML = '<div class="apIcon">' + svgIcon(A.icon) + '</div><div><b>REWARD UNLOCKED</b><span>' + A.name + '</span></div>';
     el.hidden = false; void el.offsetWidth; el.classList.add('show'); sfx('charge'); haptic('success');
     clearTimeout(el._t); el._t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { el.hidden = true; }, 400); }, 2400);
+  }
+  function awardPopMany(list) {
+    const top = list.reduce((a, b) => (b.tier > a.tier ? b : a), list[0]);
+    const el = $('#awardPop'); el.className = 'tier-' + TIER[top.tier];
+    el.innerHTML = '<div class="apIcon">' + svgIcon(top.icon) + '</div><div><b>' + list.length + ' REWARDS UNLOCKED</b><span>See them in Rewards</span></div>';
+    el.hidden = false; void el.offsetWidth; el.classList.add('show'); sfx('charge'); haptic('success');
+    clearTimeout(el._t); el._t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { el.hidden = true; }, 400); }, 3600);
   }
   function showWinAwards(fresh, secs) {
     const box = $('#winAwards'); box.innerHTML = '';
@@ -746,44 +812,65 @@
   function pushPeriods() { const d = utcDate(); if (periodPts('day')) Cloud.submitPeriod('lb_day', d, periodPts('day')).catch(() => {}); if (periodPts('week')) Cloud.submitPeriod('lb_week', weekId(d), periodPts('week')).catch(() => {}); }
   function pushScore() { if (!Cloud.user() || !Cloud.enabled()) return; const now = Date.now(); if (now - lastPush < 3000) return; lastPush = now; Cloud.submitScore(myScore()).catch(() => {}); pushPeriods(); }
   let lbKind = 'all';
-  async function buildLeader() {
-    const list = $('#leaderList'), me = Cloud.user(), mine = myScore();
+  // Leaderboards show instantly: the last rows are kept (in memory and on the device) and drawn straight away,
+  // then refreshed in the background. They are also fetched ahead of time when the app starts and on the title screen.
+  const LB_KEY = 'voltworks.lbCache';
+  let lbCache = (() => { try { return JSON.parse(localStorage.getItem(LB_KEY)) || {}; } catch (e) { return {}; } })();
+  const lbId = kind => kind === 'day' ? utcDate() : kind === 'week' ? weekId(utcDate()) : 'all';
+  const lbMsgFor = (kind, e) => /permission/i.test(e.message) ? 'This leaderboard is not open yet. Check back soon!' : 'Could not load the leaderboard. Check your connection and try again.';
+  async function fetchBoard(kind) {
+    const rows = kind === 'all' ? await Cloud.topScores(50) : await Cloud.topPeriod(kind === 'day' ? 'lb_day' : 'lb_week', lbId(kind), 50);
+    lbCache[kind] = { id: lbId(kind), t: Date.now(), rows };
+    try { localStorage.setItem(LB_KEY, JSON.stringify(lbCache)); } catch (e) { }
+    return rows;
+  }
+  let lbPrefetchT = 0;
+  function prefetchLeader() {
+    if (!Cloud.enabled() || Date.now() - lbPrefetchT < 60000) return; lbPrefetchT = Date.now();
+    ['all', 'day', 'week'].forEach(k => fetchBoard(k).catch(() => {}));
+  }
+  // my own row always shows my latest score, even before the server has it
+  function withMe(kind, rows) {
+    const me = Cloud.user(); if (!me) return rows;
+    const mineS = kind === 'all' ? myScore().score : periodPts(kind);
+    const out = rows.map(r => Object.assign({}, r)); const k = out.findIndex(r => r.uid === me.uid);
+    if (k >= 0) out[k].score = Math.max(out[k].score, mineS); else if (mineS > 0) out.push({ uid: me.uid, name: me.name, score: mineS });
+    return out.sort((a, b) => b.score - a.score).slice(0, 50);
+  }
+  function drawBoard(kind, rows) {
+    const list = $('#leaderList'), me = Cloud.user();
+    rows = withMe(kind, rows);
+    if (!rows.length) { list.innerHTML = '<div class="lbMsg">' + (kind === 'all' ? 'No scores yet. Finish a level while signed in to be the first!' : 'No scores yet ' + (kind === 'day' ? 'today' : 'this week') + '. Solve a level or a daily challenge while signed in to take first place!') + '</div>'; return; }
+    const frag = document.createDocumentFragment();
+    rows.forEach((r, k) => { const el = document.createElement('div'); el.className = 'lbRow' + (me && r.uid === me.uid ? ' me' : '') + (k < 3 ? ' top' + (k + 1) : '');
+      const tr = kind === 'all' ? trophyTier(r.score) : null;
+      el.innerHTML = '<span class="lbRank">' + (k < 3 ? svgIcon('crown') : '') + '<i>' + (k + 1) + '</i></span><span class="lbName"></span>' + (tr ? '<span class="lbTier" style="color:' + tr.col + '">' + svgIcon('trophy') + tr.name + '</span>' : '') + '<span class="lbPts">' + r.score.toLocaleString() + '</span>';
+      el.querySelector('.lbName').textContent = r.name; frag.appendChild(el); });
+    list.innerHTML = ''; list.appendChild(frag);
+    if (me) { const k = rows.findIndex(r => r.uid === me.uid); $('#leaderMe .lbRank').innerHTML = k >= 0 ? '<i>' + (k + 1) + '</i>' : '<i>50+</i>'; }
+  }
+  function buildLeader() {
+    const list = $('#leaderList'), me = Cloud.user(), mine = myScore(), kind = lbKind;
     const myTier = trophyTier(mine.score), nt = nextTier(mine.score);
     $('#leaderMe').innerHTML = '<span class="lbRank">' + svgIcon('star') + '</span><span class="lbName">' + (me ? me.name : 'You (guest)') + '</span><span class="lbTier" style="color:' + myTier.col + '">' + svgIcon('trophy') + myTier.name + '</span><span class="lbPts">' + mine.score.toLocaleString() + '</span>';
     $('#leaderNext').textContent = nt ? (nt.min - mine.score).toLocaleString() + ' points to ' + nt.name : 'Top trophy rank reached!';
     $('#leaderSign').hidden = !!me;
-    list.innerHTML = '<div class="lbMsg">Loading the leaderboard…</div>';
     if (!Cloud.enabled()) { list.innerHTML = '<div class="lbMsg">The online leaderboard is not switched on in this build.</div>'; return; }
-    document.querySelectorAll('#lbSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === lbKind));
-    if (lbKind !== 'all') {
-      const d = utcDate(), mineP = periodPts(lbKind);
+    document.querySelectorAll('#lbSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
+    if (kind !== 'all') {
+      const mineP = periodPts(kind);
       { const mp = $('#leaderMe .lbPts'); if (mp) mp.textContent = mineP.toLocaleString(); const mt = $('#leaderMe .lbTier'); if (mt) mt.style.visibility = 'hidden'; }
-      $('#leaderNext').textContent = (lbKind === 'day' ? 'Today' : 'This week') + ': ' + mineP.toLocaleString() + ' points · resets ' + (lbKind === 'day' ? 'in ' + fmtLeft() : 'on Monday');
-      try {
-        if (me) { if (lbKind === 'day' && mineP) await Cloud.submitPeriod('lb_day', d, mineP).catch(() => {}); if (lbKind === 'week' && mineP) await Cloud.submitPeriod('lb_week', weekId(d), mineP).catch(() => {}); }
-        const rows = await Cloud.topPeriod(lbKind === 'day' ? 'lb_day' : 'lb_week', lbKind === 'day' ? d : weekId(d), 50);
-        if (G.screen !== 'leader') return;
-        if (!rows.length) { list.innerHTML = '<div class="lbMsg">No scores yet ' + (lbKind === 'day' ? 'today' : 'this week') + '. Solve a level or a daily challenge while signed in to take first place!</div>'; return; }
-        list.innerHTML = '';
-        rows.forEach((r, k) => { const el = document.createElement('div'); el.className = 'lbRow' + (me && r.uid === me.uid ? ' me' : '') + (k < 3 ? ' top' + (k + 1) : '');
-          el.innerHTML = '<span class="lbRank">' + (k < 3 ? svgIcon('crown') : '') + '<i>' + (k + 1) + '</i></span><span class="lbName"></span><span class="lbPts">' + r.score.toLocaleString() + '</span>';
-          el.querySelector('.lbName').textContent = r.name; list.appendChild(el); });
-        if (me) { const k = rows.findIndex(r => r.uid === me.uid); $('#leaderMe .lbRank').innerHTML = k >= 0 ? '<i>' + (k + 1) + '</i>' : '<i>50+</i>'; }
-      } catch (e) { list.innerHTML = '<div class="lbMsg">' + (/permission/i.test(e.message) ? 'This leaderboard is not open yet. Check back soon!' : 'Could not load the leaderboard. Check your connection and try again.') + '</div>'; }
-      return;
-    }
-    { const mt = $('#leaderMe .lbTier'); if (mt) mt.style.visibility = ''; }
-    try {
-      if (me) await Cloud.submitScore(mine).catch(() => {});
-      const rows = await Cloud.topScores(50);
-      if (!rows.length) { list.innerHTML = '<div class="lbMsg">No scores yet. Finish a level while signed in to be the first!</div>'; return; }
-      list.innerHTML = '';
-      rows.forEach((r, k) => { const d = document.createElement('div'); d.className = 'lbRow' + (me && r.uid === me.uid ? ' me' : '') + (k < 3 ? ' top' + (k + 1) : '');
-        const tr = trophyTier(r.score);
-        d.innerHTML = '<span class="lbRank">' + (k < 3 ? svgIcon('crown') : '') + '<i>' + (k + 1) + '</i></span><span class="lbName"></span><span class="lbTier" style="color:' + tr.col + '">' + svgIcon('trophy') + tr.name + '</span><span class="lbPts">' + r.score.toLocaleString() + '</span>';
-        d.querySelector('.lbName').textContent = r.name; list.appendChild(d); });
-      if (me) { const k = rows.findIndex(r => r.uid === me.uid); $('#leaderMe .lbRank').innerHTML = k >= 0 ? '<i>' + (k + 1) + '</i>' : '<i>50+</i>'; }
-    } catch (e) { list.innerHTML = '<div class="lbMsg">' + (/permission/i.test(e.message) ? 'The leaderboard is not open yet. Check back soon!' : 'Could not load the leaderboard. Check your connection and try again.') + '</div>'; }
+      $('#leaderNext').textContent = (kind === 'day' ? 'Today' : 'This week') + ': ' + mineP.toLocaleString() + ' points · resets ' + (kind === 'day' ? 'in ' + fmtLeft() : 'on Monday');
+    } else { const mt = $('#leaderMe .lbTier'); if (mt) mt.style.visibility = ''; }
+    // 1) draw what we already have, at once
+    const c = lbCache[kind];
+    if (c && c.id === lbId(kind)) drawBoard(kind, c.rows);
+    else if (me && (kind === 'all' ? mine.score : periodPts(kind))) drawBoard(kind, []);
+    else list.innerHTML = '<div class="lbMsg">Loading the leaderboard…</div>';
+    // 2) send my score and fetch fresh rows side by side, then redraw if this board is still open
+    if (me) { if (kind === 'all') Cloud.submitScore(mine).catch(() => {}); else if (periodPts(kind)) Cloud.submitPeriod(kind === 'day' ? 'lb_day' : 'lb_week', lbId(kind), periodPts(kind)).catch(() => {}); }
+    fetchBoard(kind).then(rows => { if (G.screen === 'leader' && lbKind === kind) drawBoard(kind, rows); })
+      .catch(e => { if (G.screen === 'leader' && lbKind === kind && !(c && c.id === lbId(kind))) list.innerHTML = '<div class="lbMsg">' + lbMsgFor(kind, e) + '</div>'; });
   }
 
   // ---------------- ACCOUNT (optional) ----------------
@@ -816,18 +903,37 @@
   // merge cloud and device: levels by id (cloud adds what the device lacks), stars keep the best result
   async function cloudSync(quiet) {
     if (!Cloud.user() || !Cloud.enabled()) return;
+    Cloud.getPerks().then(p => {
+      if (!p) return;
+      const was = MONEY.unlimited(), dWas = MONEY.perk('dailies'), aWas = progress.all; MONEY.setPerks(p);
+      if (p.allLevels && !progress.all) { progress.all = true; saveProgress(); }   // a gift from the studio: kept like a purchase
+      updateMoneyUI(); if (G.screen === 'levels') buildLevelGrid(); if (G.screen === 'title') updateHome();
+      const gifts = [p.allLevels && !aWas && 'all levels', p.dailies && !dWas && 'Daily Challenges', p.unlimitedHints && !was && 'unlimited hints'].filter(Boolean);
+      if (gifts.length) toast('🎁 Unlocked for your account: ' + gifts.join(', ') + '.');
+    }).catch(() => {});
     try {
-      const codes = await Cloud.myLevels(); let added = 0;
+      // progress first, so a fresh install shows its levels, stars and rewards straight after sign-in
+      const [cp, codes] = await Promise.all([Cloud.loadProgressCloud(), Cloud.myLevels().catch(() => [])]); let added = 0;
       for (const c of codes) { try { const l = decodeLevelKeepId(c); if (!customs.some(x => x.id === l.id)) { customs.push(l); added++; } } catch (e) { } }
       if (added) saveCustoms();
-      for (const l of customs) await Cloud.saveMyLevel(l, encodeLevel(l, true));
-      const cp = await Cloud.loadProgressCloud();
       if (cp && cp.done) for (const k in cp.done) { const v = cp.done[k]; if (progress.done[k] == null || v < progress.done[k]) progress.done[k] = v; }
       if (cp) for (const key of ['pts', 'st']) if (cp[key]) { progress[key] = progress[key] || {}; for (const k in cp[key]) progress[key][k] = Math.max(progress[key][k] || 0, cp[key][k]); }
       if (cp && cp.time) { progress.time = progress.time || {}; for (const k in cp.time) progress.time[k] = progress.time[k] ? Math.min(progress.time[k], cp.time[k]) : cp.time[k]; }
-      saveProgress(); await Cloud.saveProgressCloud(progress);
+      // rewards, daily results and play days follow the account too, so a new phone does not hand out every old reward again or lose the streak
+      if (cp && cp.awards) { progress.awards = progress.awards || {}; for (const k in cp.awards) if (!progress.awards[k] || cp.awards[k] < progress.awards[k]) progress.awards[k] = cp.awards[k]; }
+      if (cp && cp.daily) { progress.daily = progress.daily || {}; for (const d in cp.daily) { const mine = progress.daily[d] = progress.daily[d] || {}; for (const k in cp.daily[d]) { const b = cp.daily[d][k]; if (b && (!mine[k] || (b.pts || 0) > (mine[k].pts || 0))) mine[k] = b; } } }
+      if (cp && cp.dstreakBest) progress.dstreakBest = Math.max(progress.dstreakBest || 0, cp.dstreakBest);
+      if (cp && Array.isArray(cp.days)) progress.days = [...new Set([...(progress.days || []), ...cp.days])].sort().slice(-60);
+      if (cp && cp.stats) { progress.stats = progress.stats || {}; for (const k in cp.stats) if (typeof cp.stats[k] === 'number') progress.stats[k] = Math.max(progress.stats[k] || 0, cp.stats[k]); }
+      saveProgress(); updateTrophyBadge(); refreshAfterSync();
+      await Promise.all([Cloud.saveProgressCloud(progress), ...customs.map(l => Cloud.saveMyLevel(l, encodeLevel(l, true)).catch(() => {}))]);
       if (!quiet) toast('Synced ✓ ' + customs.length + ' level' + (customs.length === 1 ? '' : 's') + ' in your account.');
     } catch (e) { if (!quiet) toast('Sync failed: ' + e.message); }
+  }
+  // redraw whatever menu is open so synced levels, stars, daily results and rewards show at once
+  function refreshAfterSync() {
+    const menus = ['title', 'levels', 'awards', 'leader', 'daily', 'stats', 'settings', 'community'];
+    if (menus.includes(G.screen)) showScreen(G.screen);
   }
   function markAcctSeen() { try { localStorage.setItem('voltworks.acctAsked', '1'); } catch (e) { } }
   function acctAsked() { try { return localStorage.getItem('voltworks.acctAsked') === '1'; } catch (e) { return true; } }
@@ -866,39 +972,31 @@
     return H.map(x => ('00000000' + (x >>> 0).toString(16)).slice(-8)).join('');
   }
   let ssoReady = false;
-  // the phone's own sign-in (Apple on iPhone/iPad, Google on Android) → Firebase account
-  async function ssoAuth() {
-    const SL = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SocialLogin;
-    if (!SL || PLATFORM === 'web') throw new Error('Sign-in with ' + (SSO === 'apple' ? 'Apple' : 'Google') + ' works in the app only.');
-    const cfg = Cloud.config;
-    if (!ssoReady) { await SL.initialize(SSO === 'google' ? { google: { webClientId: cfg.googleWebClientId } } : { apple: {} }); ssoReady = true; }
-    let token, name = '', raw = null;
-    if (SSO === 'google') {
-      const r = await SL.login({ provider: 'google', options: {} });
-      token = r.result && r.result.idToken; name = (r.result && r.result.profile && (r.result.profile.givenName || r.result.profile.name)) || '';
-      if (!token) throw new Error('No sign-in token came back.');
-      await Cloud.signInIdp('google.com', token, null, name);
-    } else {
-      raw = Array.from({ length: 32 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[(Math.random() * 36) | 0]).join('');
-      const r = await SL.login({ provider: 'apple', options: { scopes: ['email', 'name'], nonce: sha256hex(raw) } });
-      token = r.result && r.result.idToken; const p = (r.result && r.result.profile) || {};
-      name = [p.givenName, p.familyName].filter(Boolean).join(' ');
-      if (!token) throw new Error('No sign-in token came back.');
-      await Cloud.signInIdp('apple.com', token, raw, name);
-    }
-  }
   async function ssoSignIn() {
     actx(); sfx('pick');
     const SL = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SocialLogin;
-    if (!SL || PLATFORM === 'web') { toast('Sign-in with ' + (SSO === 'apple' ? 'Apple' : 'Google') + ' works in the app. In the browser you can use email.'); openAccount('title'); return; }
+    if (!SL || PLATFORM === 'web') { toast('Google sign-in works in the Android app. In the browser you can use email.'); openAccount('title'); return; }
     if (!Cloud.enabled()) { toast('Online accounts are not switched on in this build yet.'); return; }
     const cfg = Cloud.config;
     if (SSO === 'google' && !cfg.googleWebClientId) { toast('Google sign-in is not set up in this build yet.'); return; }
     const b = $('#ssoBtn'); b.disabled = true;
     try {
-      await ssoAuth();
-      markAcctSeen(); sfx('charge'); toast('Welcome, ' + Cloud.user().name + '! Your progress is saved.'); checkAwards(false); pushScore();
-      await cloudSync(true); updateAcctChip(); updateSignRow();
+      if (!ssoReady) { await SL.initialize(SSO === 'google' ? { google: { webClientId: cfg.googleWebClientId } } : { apple: {} }); ssoReady = true; }
+      let token, name = '', raw = null;
+      if (SSO === 'google') {
+        const r = await SL.login({ provider: 'google', options: {} });
+        token = r.result && r.result.idToken; name = (r.result && r.result.profile && (r.result.profile.givenName || r.result.profile.name)) || '';
+        await Cloud.signInIdp('google.com', token, null, name);
+      } else {
+        raw = Array.from({ length: 32 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[(Math.random() * 36) | 0]).join('');
+        const r = await SL.login({ provider: 'apple', options: { scopes: ['email', 'name'], nonce: sha256hex(raw) } });
+        token = r.result && r.result.idToken; const p = (r.result && r.result.profile) || {};
+        name = [p.givenName, p.familyName].filter(Boolean).join(' ');
+        await Cloud.signInIdp('apple.com', token, raw, name);
+      }
+      if (!token) throw new Error('No sign-in token came back.');
+      markAcctSeen(); sfx('charge'); toast('Welcome, ' + Cloud.user().name + '! Loading your progress…');
+      await cloudSync(true); checkAwards(false); pushScore(); updateAcctChip(); updateSignRow(); refreshAfterSync();
     } catch (err) {
       const m = String(err && (err.message || err)) || '';
       if (/cancel/i.test(m)) toast('Sign-in cancelled. You can keep playing as a guest.'); else toast('Could not sign in: ' + m);
@@ -916,51 +1014,7 @@
   $('#acctIn').addEventListener('click', () => acctDo('in'));
   $('#acctUp').addEventListener('click', () => acctDo('up'));
   $('#acctSkip').addEventListener('click', () => { sfx('pick'); markAcctSeen(); showScreen(acctBack); });
-  $('#acctOutBtn').addEventListener('click', () => { Cloud.signOut(); sfx('pick'); toast('Signed out. Your levels stay on this device.'); openAccount(acctBack); });
-  // ---- delete account (App Store rule 5.1.1(v)): removes the online account and its cloud data; play on this device continues as a guest
-  function deleteAccountFlow() {
-    const u = Cloud.user(); if (!u) return;
-    actx(); sfx('pick');
-    const sso = (u.provider === 'apple.com' && SSO === 'apple') || (u.provider === 'google.com' && SSO === 'google');
-    const ssoName = u.provider === 'apple.com' ? 'Apple' : 'Google';
-    const pw = !u.provider;   // email accounts confirm with their password
-    const d = MONEY.sheet('<h3>Delete account?</h3><p>This permanently deletes your account (' + (u.email || u.name).replace(/[<>&]/g, '') + '), your cloud saves, your private levels and your leaderboard places. It cannot be undone.</p>'
-      + '<p class="mNote">Levels you already shared by code stay playable. Your progress on this device stays. Purchases belong to your store account and can be restored at any time.</p>'
-      + (pw ? '<input id="delPass" type="password" autocomplete="current-password" placeholder="Password to confirm" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:0;font:600 16px/1.2 var(--body,system-ui)">' : '')
-      + (sso ? '<p class="mNote">You will confirm with Sign in with ' + ssoName + ' first.</p>' : '')
-      + '<p class="mNote" id="delMsg" style="color:#ffd2a8;min-height:1.2em"></p>'
-      + '<div class="mRow"><button class="mBtn ghost" data-a="0" type="button">Cancel</button><button class="mBtn danger" data-a="1" type="button">Delete</button></div>');
-    const msg = t => { d.querySelector('#delMsg').textContent = t; };
-    const close = () => d.remove();
-    d.querySelector('[data-a="0"]').addEventListener('click', () => { sfx('pick'); close(); });
-    const go = d.querySelector('[data-a="1"]');
-    go.addEventListener('click', async () => {
-      go.disabled = true;
-      try {
-        if (pw) {
-          const p = d.querySelector('#delPass').value;
-          if (!p) { msg('Enter your password to confirm.'); go.disabled = false; return; }
-          msg('Checking…'); await Cloud.signIn(u.email, p);
-        } else if (Cloud.needsReauth()) {
-          if (!sso) { msg('Sign out, sign in again with ' + ssoName + ', then delete the account.'); go.disabled = false; return; }
-          msg('Confirm with ' + ssoName + '…'); await ssoAuth();
-          if (!Cloud.user() || Cloud.user().uid !== u.uid) { msg('That was a different account. Nothing was deleted.'); go.disabled = false; return; }
-        }
-        msg('Deleting…');
-        const day = utcDate();
-        await Cloud.deleteAccount([['lb_day', day], ['lb_week', weekId(day)]]);
-        close(); sfx('pick'); toast('Your account was deleted. You can keep playing as a guest.');
-        updateAcctChip(); updateSignRow(); openAccount(acctBack);
-      } catch (err) {
-        const m = String((err && err.message) || err || '');
-        if (m === 'REAUTH') msg(pw ? 'Please enter your password again.' : 'Please confirm with ' + ssoName + ' again.');
-        else if (/cancel/i.test(m)) msg('Cancelled. Nothing was deleted.');
-        else msg(m);
-        go.disabled = false;
-      }
-    });
-  }
-  $('#acctDel').addEventListener('click', deleteAccountFlow);
+  $('#acctOutBtn').addEventListener('click', () => { Cloud.signOut(); MONEY.setPerks({}); updateMoneyUI(); sfx('pick'); toast('Signed out. Your levels stay on this device.'); openAccount(acctBack); });
   $('#acctSync').addEventListener('click', async () => { $('#acctMsg').textContent = 'Syncing…'; await cloudSync(); $('#acctMsg').textContent = ''; });
 
   // ---------------- NEW PART POP-UP ----------------
@@ -980,7 +1034,7 @@
     wreceiver: 'Drop it on the wire you want to power, within 3 squares of a sender. Walls do not block the signal.',
     chargefan: 'Drop it on a wire and tap it to aim. It blows while powered and keeps blowing on its charge later.',
     chargelight: 'Drop it on a wire and tap it to aim. It shines while powered and keeps shining on its charge later.',
-    pushbot: 'Drop it on a wire facing the way to go (tap to flip). Once powered it drives off and pushes things.',
+    pushbot: 'Drop it on a wire facing the way to go (tap to flip: left or right). Once powered it drives off and pushes things.',
     battery: 'Drop it on a wire to charge it. Once full it powers whatever wire it sits on, even if moved.',
     hamster: 'Drop it on a wire. Put food right in front of its face, or play music nearby, to make it run.',
     food: 'Needs no wire. Place it right in front of the hamster\'s face.',
@@ -991,7 +1045,7 @@
     rotator: 'Drop it on a wire. When powered it flips the parts directly above and below it.',
     helibot: 'Drop it on a wire. Once powered it flies down, grabs the first thing below and lifts it.',
     spring: 'Needs no wire. Stand it up under something that falls, or lay it on its side in a bot\'s path: whatever hits an end bounces straight back.',
-    pullbot: 'Drop it on a wire facing the thing to pull (tap to flip). It grabs it and drags it back.',
+    pullbot: 'Drop it on a wire facing the thing to pull (tap to flip: left or right). It grabs it and drags it back.',
     carrierbot: 'Drop it on a wire (tap to flip). Once powered it drives off carrying whatever sits on top.',
     tpsend: 'Drop it on a wire under the object you want to send.',
     tprecv: 'Drop it on a wire. Teleported objects appear on the square above it.',
@@ -1046,7 +1100,8 @@
       { title: 'Your Parts', text: 'Drag a part from here onto a wire square. Tap a placed part to turn it. Drag it off the board to put it back.', rect: () => elRect('#inv') },
       { title: 'Energy Can Jump', text: 'Light, wind, water, steam, lasers and wireless signals travel across empty squares from one machine to another. That is how you link separate wires.', rect: () => cellRect(0, 0, s.w, s.h) },
       { title: 'Power On', text: 'When your parts are placed, tap the Power Box on the board. If the core lights up and stays lit, you win.', rect: () => { const p = find('power'); return p && cellRect(p.x, p.y); } },
-      { title: 'Stuck?', text: 'Tap the bulb and a hand shows you where the next part goes. Use fewer hints to earn more stars.', rect: () => elRect('#hintBtn') },
+      SKILLZ_ONLY ? { title: 'Tournaments', text: 'In Skillz tournaments everyone gets the same 3 puzzles: Hard, Very hard and Expert. Solve them fast for a time bonus, and power on only when you are sure. There are no hints.' }
+        : { title: 'Stuck?', text: 'Tap the bulb and a hand shows you where the next part goes. Use fewer hints to earn more stars.', rect: () => elRect('#hintBtn') },
       { title: 'Move Around', text: 'Pinch to zoom, drag an empty spot to move the board, double-tap to zoom in or out. FIT shows the whole board.', next: "Let's play" },
     ];
   }
@@ -1113,7 +1168,7 @@
         const card = inv.querySelector('.card[data-t="' + need[0] + '"]'); if (!card) { handEl.hidden = true; return; }
         const cr = card.getBoundingClientRect(); x0 = cr.left + cr.width / 2; y0 = cr.top + cr.height * 0.45; x1 = cellS.x; y1 = cellS.y; part = need[0];
       } else {
-        const wrong = G.placed.find(p => p.t === need[0] && !lv.sol.some(s => s[0] === p.t && s[1] === p.x && s[2] === p.y));
+        const wrong = G.placed.find(p => p.t === need[0] && !(G.hintKeep || []).includes(p) && !lv.sol.some(s => s[0] === p.t && s[1] === p.x && s[2] === p.y));
         if (!wrong) { handEl.hidden = true; return; }
         const ws = toScreen(L.ox + (wrong.x + 0.5) * L.s, L.oy + (wrong.y + 0.5) * L.s); x0 = ws.x; y0 = ws.y; x1 = cellS.x; y1 = cellS.y; part = need[0];
       }
@@ -1135,20 +1190,20 @@
   }
 
   // ---------------- PARTICLES ----------------
-  function P(x, y, vx, vy, life, color, size, kind) { if (G.parts.length < 500) G.parts.push({ x, y, vx, vy, life, max: life, color, size, kind }); }
+  function P(x, y, vx, vy, life, color, size, kind) { if (G.parts.length < (PERF.q > 0 ? 500 : 220) && (PERF.q > 0 || Math.random() < 0.6)) G.parts.push({ x, y, vx, vy, life, max: life, color, size, kind }); }
   function burst(x, y, color, n, sp) { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = (0.5 + Math.random()) * (sp || 2); P(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.4 + Math.random() * 0.4, color, 0.04 + Math.random() * 0.05, 'spark'); } }
   function dust(x, y) { for (let i = 0; i < 10; i++) { const a = Math.random() * Math.PI * 2; P(x + Math.cos(a) * 0.3, y + Math.sin(a) * 0.3, Math.cos(a) * 0.8, Math.sin(a) * 0.8, 0.35, '#9fb3d9', 0.06, 'smoke'); } }
   function debris(x, y) {
     const cols = ['#8592b0', '#c9d2e3', '#5d6d8f', '#ffb547', '#2c3550'];
-    for (let i = 0; i < 22; i++) { const a = Math.random() * Math.PI * 2, v = 1 + Math.random() * 3; P(x, y, Math.cos(a) * v, Math.sin(a) * v - 2, 0.7 + Math.random() * 0.5, cols[i % 5], 0.05 + Math.random() * 0.07, 'debris'); }
-    for (let i = 0; i < 10; i++) P(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, -0.4 - Math.random() * 0.5, 0.9, '#7c869c', 0.15 + Math.random() * 0.1, 'smoke');
-    burst(x, y, '#ffd84a', 12, 3);
+    for (let i = 0; i < 14; i++) { const a = Math.random() * Math.PI * 2, v = 0.8 + Math.random() * 2; P(x, y, Math.cos(a) * v, Math.sin(a) * v - 2, 0.7 + Math.random() * 0.5, cols[i % 5], 0.05 + Math.random() * 0.07, 'debris'); }
+    for (let i = 0; i < 6; i++) P(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, -0.4 - Math.random() * 0.5, 0.9, '#7c869c', 0.15 + Math.random() * 0.1, 'smoke');
+    burst(x, y, '#ffd84a', 8, 2);
   }
   function confetti() { // energy discharge from the target instead of party confetti
     const t = G.sim.objs.find(o => o.t === 'target'); if (!t) return;
     const x = t.x + 0.5, y = t.y + 0.45, cols = ['#38d9ff', '#bff3ff', '#ff9b2f', '#ffd6a0'];
-    for (let i = 0; i < 90; i++) { const a = Math.random() * Math.PI * 2, v = 1 + Math.random() * 5; P(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.6 + Math.random() * 0.9, cols[i % 4], 0.025 + Math.random() * 0.04, 'spark'); }
-    for (let k = 0; k < 3; k++) P(x, y, 0, 0, 0.7 + k * 0.35, k % 2 ? '#ff9b2f' : '#38d9ff', 0.3 + k * 0.2, 'ring');
+    for (let i = 0; i < 36; i++) { const a = Math.random() * Math.PI * 2, v = 0.6 + Math.random() * 1.8; P(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.5 + Math.random() * 0.5, cols[i % 4], 0.02 + Math.random() * 0.03, 'spark'); }
+    for (let k = 0; k < 2; k++) P(x, y, 0, 0, 0.6 + k * 0.3, k % 2 ? '#ff9b2f' : '#38d9ff', 0.3 + k * 0.15, 'ring');
   }
 
 
@@ -1157,26 +1212,26 @@
     const s = G.sim;
     for (const e of evs) {
       switch (e.k) {
-        case 'destroy': G.dying.push({ o: Object.assign({}, e.o), t: G.time }); debris(e.o.x + 0.5, e.o.y + 0.5); sfx('crash'); haptic('heavy'); G.shake = 0.5; break;
-        case 'fire': sfx('boom'); haptic('heavy'); G.shake = 0.6; burst(e.o.x + 0.5, e.o.y + 0.5, '#ffb547', 18, 3); break;
-        case 'impact': burst(e.x + 0.5, e.y + 0.5, '#ffd84a', 14, 2.5); sfx('crash'); break;
+        case 'destroy': G.dying.push({ o: Object.assign({}, e.o), t: G.time }); debris(e.o.x + 0.5, e.o.y + 0.5); sfx('crash'); haptic('heavy'); G.shake = 0.3; break;
+        case 'fire': sfx('boom'); haptic('heavy'); G.shake = 0.3; burst(e.o.x + 0.5, e.o.y + 0.5, '#ffb547', 10, 2); break;
+        case 'impact': burst(e.x + 0.5, e.y + 0.5, '#ffd84a', 9, 1.8); sfx('crash'); break;
         case 'win': G.pendingWin = { li: G.li, sim: G.sim }; break;
         case 'charged': burst(e.o.x + 0.5, e.o.y + 0.5, '#3dff9a', 16, 2); sfx('charge'); break;
         case 'release': burst(e.o.x + 0.5, e.o.y + 0.5, '#ffd84a', 12, 2); sfx('charge'); break;
-        case 'transform': burst(e.o.x + 0.5, e.o.y + 0.5, '#ff3b5c', 24, 2.5); sfx('tp'); toast('Spy Bot copied the ' + TYPES[e.to].name + '!'); break;
+        case 'transform': burst(e.o.x + 0.5, e.o.y + 0.5, '#ff3b5c', 12, 1.8); if (e.src) burst(e.src.x + 0.5, e.src.y + 0.5, '#ff9fb0', 8, 1.2); sfx('tp'); toast('Spy Bot copied the ' + TYPES[e.to].name + '!'); break;
         case 'scanfail': toast('Spy Bot found no bot to copy.'); sfx('bad'); break;
-        case 'teleport': { const o = e.o; G.dying.push({ o: Object.assign({}, o, { x: e.fx, y: e.fy, rx: e.fx, ry: e.fy }), t: G.time, tp: true }); burst(e.fx + 0.5, e.fy + 0.5, COL.tp, 20, 2); burst(e.tx + 0.5, e.ty + 0.5, COL.tp, 20, 2); o.rx = o.x; o.ry = o.y; o.born = G.time; sfx('tp'); break; }
+        case 'teleport': { const o = e.o; G.dying.push({ o: Object.assign({}, o, { x: e.fx, y: e.fy, rx: e.fx, ry: e.fy }), t: G.time, tp: true }); burst(e.fx + 0.5, e.fy + 0.5, COL.tp, 12, 1.5); burst(e.tx + 0.5, e.ty + 0.5, COL.tpIn, 12, 1.5); o.rx = o.x; o.ry = o.y; o.born = G.time; sfx('tp'); break; }
         case 'bounce': e.s.bounceT = G.time; sfx('boing'); break;
         case 'rotstart': e.o.rotStart = G.time; sfx('rotate'); break;
         case 'rotate': burst(e.o.x + 0.5, e.o.y + 0.5, '#7fffe0', 10, 1.5); (e.flipped || []).forEach(f => { f.spin = G.time; }); break;
         case 'flip': e.o.spin = G.time; break;
         case 'link': sfx('beep'); burst(e.o.x + 0.5, e.o.y + 0.5, COL.wifi, 10, 1.5); break;
-        case 'wake': sfx('beep'); break;
+        case 'wake': sfx('beep'); if (e.o.t === 'soundbot') burst(e.o.x + 0.5, e.o.y + 0.4, '#c98bff', 12, 1.6); break;   // the Sound Bot hears the chime
         case 'grab': sfx('rotate'); break;
       }
     }
     const t = s.objs.find(o => o.t === 'target');
-    if (t && t.powered && !G.prevTarget) { sfx('zap'); haptic('medium'); burst(t.x + 0.5, t.y + 0.5, COL.power, 26, 3); P(t.x + 0.5, t.y + 0.46, 0, 0, 0.7, '#bff8ff', 0.3, 'ring'); P(t.x + 0.5, t.y + 0.46, 0, 0, 1.0, '#46e8ff', 0.2, 'ring'); G.shake = Math.max(G.shake, 0.25); }
+    if (t && t.powered && !G.prevTarget) { sfx('zap'); haptic('medium'); burst(t.x + 0.5, t.y + 0.5, COL.power, 14, 1.8); P(t.x + 0.5, t.y + 0.46, 0, 0, 0.6, '#bff8ff', 0.3, 'ring'); G.shake = Math.max(G.shake, 0.12); }
     G.prevTarget = !!(t && t.powered);
     if (s.flows.music.length && G.time - G.lastNote > 0.32) {
       const scale = [523, 587, 659, 784, 880, 1047];
@@ -1186,7 +1241,7 @@
   }
 
   // ---------------- RENDER ----------------
-  let bgCache = null;
+  let bgCache = null, bgDirty = false;
   // portrait: size the stage to the board so the board sits centred between the tip and the dock
   function fitPortrait() {
     const app = $('#app'), st = $('#stage');
@@ -1212,8 +1267,12 @@
     fitPortrait();
     // the canvas fills the whole screen behind the controls; the #stage box is where the board is framed
     const st = $('#stage').getBoundingClientRect();
-    DPR = Math.min(2, window.devicePixelRatio || 1);
     CW = Math.max(100, window.innerWidth); CH = Math.max(100, window.innerHeight);
+    // render resolution: sharp on normal phones, capped on big high-density screens (foldables, tablets) and
+    // lowered further if the device can't keep up (PERF.q drops on its own when frames are slow)
+    const dprCap = PERF.q >= 2 ? 2 : PERF.q === 1 ? 1.6 : 1.3, budget = PERF.q >= 2 ? 2.0e6 : PERF.q === 1 ? 1.5e6 : 1.1e6;
+    DPR = Math.min(dprCap, window.devicePixelRatio || 1, Math.sqrt(budget / (CW * CH)));
+    DPR = Math.max(1, DPR);
     ST.x = st.left; ST.y = st.top; ST.w = Math.max(100, st.width); ST.h = Math.max(100, st.height);
     cv.width = Math.round(CW * DPR); cv.height = Math.round(CH * DPR);
     cv.style.width = CW + 'px'; cv.style.height = CH + 'px';
@@ -1245,7 +1304,17 @@
   // ---- movable, zoomable board: z = zoom (1 = whole board fits), px/py = pan in CSS px
   const ST = { x: 0, y: 0, w: 100, h: 100 };
   const SQ_TARGET = 55;
-  const TILT_DEG = 9;   // gentle tilt: the far rows stay almost as big as the near ones
+  const TILT_DEG = 9;
+  // quality steps down automatically when the game can't keep 50 fps: 2 = full, 1 = no bloom + lower res, 0 = lower res + fewer particles
+  const PERF = { q: 2, sum: 0, n: 0, slow: 0 };
+  function perfSample(ms) {
+    if (G.screen !== 'play' || ms > 250) return;   // ignore menus and tab switches
+    PERF.sum += ms; PERF.n++;
+    if (PERF.n < 45) return;
+    const avg = PERF.sum / PERF.n; PERF.sum = 0; PERF.n = 0;
+    PERF.slow = avg > 20 ? PERF.slow + 1 : 0;
+    if (PERF.slow >= 2 && PERF.q > 0) { PERF.q--; PERF.slow = 0; resize(); }
+  }   // gentle tilt: the far rows stay almost as big as the near ones
   const VIEW = { z: 1, px: 0, py: 0, s0: 40, zmax: 2, pad: 20 };
   function applyView() {
     const lv = level(); if (!lv) return;
@@ -1254,7 +1323,7 @@
     const mx = Math.max(0, (bw - (ST.w - VIEW.pad * 2)) / 2), my = Math.max(0, (bh - (ST.h - VIEW.pad * 2)) / 2);
     VIEW.px = Math.max(-mx, Math.min(mx, VIEW.px)); VIEW.py = Math.max(-my, Math.min(my, VIEW.py));
     L.s = s; L.ox = ST.x + (ST.w - bw) / 2 + VIEW.px; L.oy = ST.y + (ST.h - bh) / 2 + VIEW.py;
-    buildBg();
+    bgDirty = true;
     const fb = $('#fitBtn'); if (fb) fb.hidden = VIEW.z < 1.03;
   }
   function zoomAt(fx, fy, z) {
@@ -1266,6 +1335,30 @@
     applyView();
   }
   function resetView() { VIEW.z = 1; VIEW.px = 0; VIEW.py = 0; applyView(); }
+  // smooth view changes: wheel, double-tap and FIT glide to their target; a released pan keeps drifting and slows down
+  var zoomAnim = null, panFling = null;
+  function zoomTo(fx, fy, z) { zoomAnim = { fx, fy, z: Math.max(1, Math.min(VIEW.zmax, z)) }; panFling = null; }
+  function fitView() { zoomAnim = { fit: true }; panFling = null; }
+  function stopViewAnim() { zoomAnim = null; panFling = null; }
+  function stepView(dt) {
+    if (zoomAnim) {
+      const k = 1 - Math.exp(-dt * 13);
+      if (zoomAnim.fit) {
+        VIEW.z += (1 - VIEW.z) * k; VIEW.px -= VIEW.px * k; VIEW.py -= VIEW.py * k; applyView();
+        if (VIEW.z < 1.002 && Math.abs(VIEW.px) + Math.abs(VIEW.py) < 0.5) { resetView(); zoomAnim = null; }
+      } else {
+        const a = zoomAnim, z = VIEW.z + (a.z - VIEW.z) * k;
+        if (Math.abs(a.z - z) < 0.002) { zoomAt(a.fx, a.fy, a.z); zoomAnim = null; } else zoomAt(a.fx, a.fy, z);
+      }
+    }
+    if (panFling) {
+      const ox = VIEW.px, oy = VIEW.py;
+      VIEW.px += panFling.vx * dt; VIEW.py += panFling.vy * dt; applyView();
+      const f = Math.exp(-dt * 5); panFling.vx *= f; panFling.vy *= f;
+      if (VIEW.px === ox) panFling.vx = 0; if (VIEW.py === oy) panFling.vy = 0;   // hit the edge
+      if (Math.hypot(panFling.vx, panFling.vy) < 20) panFling = null;
+    }
+  }
   // start a level slightly zoomed in so the machines read big; FIT / double-tap shows the whole board
   // zoom in on the part of the board that is in use (never cutting anything off); FIT shows everything
   function startZoom(lv) {
@@ -1282,11 +1375,12 @@
     const s1 = VIEW.s0 * z;
     VIEW.z = z; VIEW.px = (lv.w / 2 - (x0 + x1) / 2) * s1; VIEW.py = (lv.h / 2 - (y0 + y1) / 2) * s1;
   }
-  function startView() { VIEW.z = 1; VIEW.px = 0; VIEW.py = 0; VIEW.start = true; }
+  function startView() { VIEW.z = 1; VIEW.px = 0; VIEW.py = 0; VIEW.start = true; stopViewAnim(); }
   function buildBg() {
     const lv = level(); const s = G.sim;
-    bgCache = document.createElement('canvas'); bgCache.width = cv.width; bgCache.height = cv.height;
-    const c = bgCache.getContext('2d'); c.scale(DPR, DPR);
+    // one canvas, reused every rebuild (a new full-screen canvas per zoom frame made pinch and pan stutter)
+    if (!bgCache || bgCache.width !== cv.width || bgCache.height !== cv.height) { bgCache = document.createElement('canvas'); bgCache.width = cv.width; bgCache.height = cv.height; }
+    const c = bgCache.getContext('2d'); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, CW, CH);
     const S = L.s, W = lv.w * S, H = lv.h * S, ox = L.ox, oy = L.oy;
     // the navy grid fills the whole play area edge to edge; the level's own squares are a touch lighter with a faint rim
     let g = c.createLinearGradient(0, 0, 0, CH); g.addColorStop(0, '#142b68'); g.addColorStop(0.5, '#0f2257'); g.addColorStop(1, '#0a1842');
@@ -1302,17 +1396,17 @@
       c.stroke();
     }
     c.save(); c.lineWidth = Math.max(1.5, S * 0.035); c.strokeStyle = 'rgba(170,215,255,.22)'; c.beginPath(); c.roundRect ? c.roundRect(ox, oy, W, H, Math.max(4, S * 0.12)) : c.rect(ox, oy, W, H); c.stroke(); c.restore();
-    const r = Math.max(1, S * 0.025);
+    const r = Math.max(1, S * 0.025), dotIn = new Path2D(), dotOut = new Path2D();   // all grid dots in two fills
     for (let y = gy0; y <= CH + 1; y += S) for (let x = gx0; x <= CW + 1; x += S) {
-      const inB = x > ox && x < ox + W && y > oy && y < oy + H;
-      c.fillStyle = inB ? 'rgba(190,230,255,.35)' : 'rgba(190,230,255,.14)'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+      const p = x > ox && x < ox + W && y > oy && y < oy + H ? dotIn : dotOut;
+      p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
     }
-    // no-build squares keep a red hatch
+    c.fillStyle = 'rgba(190,230,255,.14)'; c.fill(dotOut); c.fillStyle = 'rgba(190,230,255,.35)'; c.fill(dotIn);
+    // no-build squares keep a red hatch (one clip per square rasterizes faster than one clip over all of them)
     for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
       const px = ox + x * S, py = oy + y * S;
       if (s.nobuild[s.idx(x, y)]) { c.save(); c.beginPath(); c.rect(px + 3, py + 3, S - 6, S - 6); c.clip(); c.fillStyle = 'rgba(255,60,60,.07)'; c.fillRect(px, py, S, S); c.strokeStyle = 'rgba(255,90,90,.22)'; c.lineWidth = 2; for (let k = -S; k < S; k += 9) { c.beginPath(); c.moveTo(px + k, py + S); c.lineTo(px + k + S, py); c.stroke(); } c.restore(); }
     }
-    void 0;
   }
   const X = x => L.ox + x * L.s, Y = y => L.oy + y * L.s;
 
@@ -1471,7 +1565,7 @@
     c.restore();
     // glowing plug-in points where a live wire enters a machine, and a faint coloured haze over live circuits
     c.save(); c.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < s.live.length; i++) if (s.live[i] && s.wire[i] && charge(i, T) > 0.9 && (i % 2 === 0)) {
+    for (let i = 0; i < s.live.length; i++) if (s.live[i] && s.wire[i] && charge(i, T) > 0.9 && ((i % s.w + ((i / s.w) | 0)) % 2 === 0)) {   // checkerboard: every wire gets the same haze, whatever its column
       const col = ECOL[G.cls[i]] || ECOL[0]; glowAt(c, X(i % s.w + 0.5), Y(((i / s.w) | 0) + 0.5), S * 1.7, col.hex, 0.045);
     }
     c.restore();
@@ -1540,7 +1634,7 @@
     for (const kind in F) {
       out[kind] = F[kind].map(r => {
         if (!r.pts || r.reach == null || r.arrived) return r;
-        const shown = Math.min(r.len, r.reach + frac * FLOW_SPEED * TICK / 1000);
+        const shown = Math.min(r.len, r.reach + frac * FLOW_SPEED * (FLOW_MUL[kind] || 1) * TICK / 1000);
         if (shown >= r.len) return r;
         return Object.assign({}, r, { pts: trimPts(r.pts, Math.max(0.05, shown)), hit: null, growing: true });
       });
@@ -1551,7 +1645,7 @@
     const F = revealFlows(G.sim.flows, T), S = L.s;
     for (const o of G.sim.objs) {
       if (o.t === 'heater' && o.fire) glowAt(c, X(o.rx + 0.5), Y(o.ry + 0.3), S * 1.6, '#ff8a2a', 0.14 + 0.05 * Math.random());
-      if (o.t === 'target' && o.powered) glowAt(c, X(o.rx + 0.5), Y(o.ry + 0.45), S * 2.4, '#46e8ff', 0.18);
+      if (o.t === 'target' && o.powered) glowAt(c, X(o.rx + 0.5), Y(o.ry + 0.45), S * 1.6, '#46e8ff', 0.16);
     }
     c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
     // light: no band, just a bright ray with flickering side rays and sparkles of light travelling along it
@@ -1632,7 +1726,7 @@
         const f = s / N, yy = sy + (ey - sy) * f;
         // leaves the spout sideways and curves into a vertical fall (parabola), then a gentle wobble
         const arc = Math.min(1, (yy - sy) / 0.55), xx = sx + (colx - sx) * (1 - (1 - arc) * (1 - arc));
-        const wob = Math.sin(yy * 7 - T * 12) * 0.018 * f;
+        const wob = Math.sin(yy * 7 - T * 6) * 0.018 * f;
         pts.push([X(xx + wob), Y(yy), f]);
       }
       const ribbon = (wmul, style) => {
@@ -1644,7 +1738,7 @@
       ribbon(0.18, 'rgba(50,130,210,.55)');
       ribbon(0.08, 'rgba(120,190,245,.45)');
       for (let h = 0; h < 6; h++) {   // highlights accelerate as they fall
-        const t0 = ((T * 1.02 + h / 6) % 1), f0 = t0 * t0, f1 = Math.min(1, f0 + 0.06 + 0.12 * t0);
+        const t0 = ((T * 0.5 + h / 6) % 1), f0 = t0 * t0, f1 = Math.min(1, f0 + 0.06 + 0.12 * t0);
         const i0 = Math.floor(f0 * N), i1 = Math.floor(f1 * N);
         if (i1 <= i0) continue;
         c.strokeStyle = 'rgba(215,240,255,' + (0.55 * Math.sin(t0 * Math.PI)) + ')'; c.lineWidth = Math.max(1, S * 0.025);
@@ -1653,11 +1747,11 @@
       c.restore();
       const e = r.pts[r.pts.length - 1];
       // splash ring + spray
-      const sk = (T * 2.5) % 1;
+      const sk = (T * 1.3) % 1;
       c.save(); c.strokeStyle = 'rgba(150,215,255,' + (0.5 * (1 - sk)) + ')'; c.lineWidth = 1.5;
       c.beginPath(); c.ellipse(X(e[0]), Y(e[1]), S * (0.12 + sk * 0.3), S * (0.04 + sk * 0.08), 0, 0, TAU); c.stroke(); c.restore();
-      if (Math.random() < 0.7) P(e[0] + (Math.random() - 0.5) * 0.2, e[1] - 0.05, (Math.random() - 0.5) * 2.4, -1.2 - Math.random() * 1.6, 0.5, '#8fd2ff', 0.035 + Math.random() * 0.03, 'drop');
-      if (Math.random() < 0.15) { const q = along(r.pts, 0.5 + Math.random() * 0.4); P(q[0] + (Math.random() - 0.5) * 0.1, q[1], (Math.random() - 0.5) * 0.4, 1.5, 0.35, '#a8dcff', 0.03, 'drop'); }
+      if (Math.random() < 0.4) P(e[0] + (Math.random() - 0.5) * 0.2, e[1] - 0.05, (Math.random() - 0.5) * 1.6, -0.8 - Math.random() * 1.1, 0.5, '#8fd2ff', 0.035 + Math.random() * 0.03, 'drop');
+      if (Math.random() < 0.08) { const q = along(r.pts, 0.5 + Math.random() * 0.4); P(q[0] + (Math.random() - 0.5) * 0.1, q[1], (Math.random() - 0.5) * 0.4, 0.9, 0.35, '#a8dcff', 0.03, 'drop'); }
     }
   }
   function drawFlowsOver(c, T) {
@@ -1666,10 +1760,10 @@
     for (const r of F.steam) {
       const len = polyLen(r.pts); const n = Math.max(4, Math.ceil(len * 5));
       for (let i = 0; i < n; i++) {
-        const u = ((i / n) + T * 0.24) % 1;
+        const u = ((i / n) + T * 0.12) % 1;
         const q = along(r.pts, u);
         const rad = S * (0.1 + 0.16 * u + 0.03 * Math.sin(i * 3.1));
-        const wx = Math.sin(T * 2 + i * 1.7) * 0.06;
+        const wx = Math.sin(T * 1.1 + i * 1.7) * 0.06;
         c.beginPath(); c.arc(X(q[0] + wx), Y(q[1]), rad, 0, TAU);
         c.fillStyle = 'rgba(235,243,255,' + (0.38 * (1 - u * 0.7)) + ')'; c.fill();
       }
@@ -1689,7 +1783,7 @@
     // wireless: the sender sweeps its range like a radar, locks on to a receiver, then power arcs across
     const linked = new Set(F.wifi.filter(w => w.r).map(w => w.s));
     for (const w of F.wifi) {
-      const sx = X(w.s.x + 0.5), sy = Y(w.s.y + 0.25), R = WIFI_RANGE, scanning = !linked.has(w.s);
+      const sx = X((w.s.rx ?? w.s.x) + 0.5), sy = Y((w.s.ry ?? w.s.y) + 0.25), R = WIFI_RANGE, scanning = !linked.has(w.s);
       if (!w.r) {
         const x0 = X(w.s.x - R), y0 = Y(w.s.y - R), side = S * (2 * R + 1);
         // range frame with glowing corner brackets
@@ -1717,7 +1811,7 @@
         for (let k = 0; k < 2; k++) { const u = ((T * 0.9) + k * 0.5) % 1; c.strokeStyle = hexA(COL.wifi, 0.4 * (1 - u)); c.lineWidth = 2; c.beginPath(); c.arc(sx, sy, S * (0.3 + u * R), 0, TAU); c.stroke(); }
         c.restore();
       } else {
-        const rx = X(w.r.x + 0.5), ry = Y(w.r.y + 0.2);
+        const rx = X((w.r.rx ?? w.r.x) + 0.5), ry = Y((w.r.ry ?? w.r.y) + 0.2);   // follows the receiver as it is carried
         // lock-on reticle on the receiver
         c.save(); c.translate(rx, ry + S * 0.2); c.rotate(T * 1.5); c.strokeStyle = hexA(COL.wifi, 0.85); c.lineWidth = 2;
         for (let k = 0; k < 4; k++) { c.rotate(Math.PI / 2); c.beginPath(); c.arc(0, 0, S * 0.55, -0.35, 0.35); c.stroke(); }
@@ -1778,14 +1872,18 @@
   function drawProj(c, frac) {
     const S = L.s, dt = G.frameDt || 0.016;
     for (const p of G.sim.proj) {
-      // follow the game position smoothly: the ball accelerates as it falls and never stops-and-starts
+      // follow the game position with a critically damped spring: starts gently, glides at a steady speed,
+      // eases into each smash and out again (no snapping, no stop-start)
       const tx = p.px + (p.x - p.px) * frac + 0.5, ty = p.py + (p.y - p.py) * frac + 0.5;
-      if (p.vx == null) { p.vx = tx; p.vy = ty; p.sp = 0; }
-      const dx = tx - p.vx, dy = ty - p.vy, dist = Math.hypot(dx, dy);
-      p.sp = Math.min(14, Math.max(p.sp + dt * 18, dist * 6));
-      const mv = Math.min(dist, p.sp * dt); if (dist > 0) { p.vx += dx / dist * mv; p.vy += dy / dist * mv; }
-      if (dist > 2) { p.vx = tx; p.vy = ty; }
-      const x = p.vx, y = p.vy;
+      if (p.vx == null) { p.vx = tx; p.vy = ty - 0.05; p.wx = 0; p.wy = 0; p.trail = []; }
+      const om = 2 / 0.085, xx = om * dt, ex = 1 / (1 + xx + 0.48 * xx * xx + 0.235 * xx * xx * xx);
+      { const ch = p.vx - tx, tp = (p.wx + om * ch) * dt; p.wx = (p.wx - om * tp) * ex; p.vx = tx + (ch + tp) * ex; }
+      { const ch = p.vy - ty, tp = (p.wy + om * ch) * dt; p.wy = (p.wy - om * tp) * ex; p.vy = ty + (ch + tp) * ex; }
+      if (Math.hypot(tx - p.vx, ty - p.vy) > 3) { p.vx = tx; p.vy = ty; p.wx = p.wy = 0; }   // teleports and resets
+      const x = p.vx, y = p.vy, spd = Math.hypot(p.wx, p.wy);
+      // short motion trail when it's moving
+      p.trail.unshift([x, y]); if (p.trail.length > 6) p.trail.pop();
+      if (spd > 1.5) { c.save(); c.globalCompositeOperation = 'lighter'; for (let k = 1; k < p.trail.length; k++) { const q = p.trail[k]; c.globalAlpha = 0.16 * (1 - k / p.trail.length) * Math.min(1, spd / 5); c.fillStyle = p.kind === 'ball' ? '#ff6a4a' : '#9aa3b5'; c.beginPath(); c.arc(X(q[0]), Y(q[1]), S * 0.17 * (1 - k * 0.08), 0, TAU); c.fill(); } c.restore(); }
       c.save(); c.globalAlpha = 0.35; c.fillStyle = '#000'; c.beginPath(); c.ellipse(X(x + 0.04), Y(y + 0.2), S * 0.18, S * 0.05, 0, 0, TAU); c.fill(); c.restore();
       const g = c.createRadialGradient(X(x - 0.07), Y(y - 0.08), S * 0.01, X(x), Y(y), S * 0.21);
       if (p.kind === 'ball') { g.addColorStop(0, '#ff9a8a'); g.addColorStop(0.25, '#e8322a'); g.addColorStop(0.7, '#a3140f'); g.addColorStop(1, '#4a0606'); }
@@ -1821,6 +1919,13 @@
         const d = o[p] - o[r];
         if (Math.abs(d) > 1.6) o[r] = o[p];          // teleports jump straight there
         else o[r] += Math.sign(d) * Math.min(Math.abs(d), step);
+      }
+      // carrier bot: wheel dust while it drives, and a little bump when it stops against something
+      if (o.t === 'carrierbot') {
+        const moving = Math.abs(o.x - o.rx) > 0.03;
+        if (moving && Math.random() < dt * 14) burst(o.rx + 0.5 - (o.d === 0 ? 0.35 : -0.35), o.ry + 0.85, '#cfe3ff', 1, 0.6);
+        if (o.wasMoving && !moving) burst(o.rx + 0.5 + (o.d === 0 ? 0.45 : -0.45), o.ry + 0.55, '#ffe08a', 8, 1.4);
+        o.wasMoving = moving;
       }
       if (o.pid && o.pid === dragging) continue;
       if (o.t === 'power') o.on = s.on;
@@ -1895,7 +2000,7 @@
       c.restore();
     }
   }
-  // things that were smashed crumble (shake, shrink, fade); teleported things dissolve in purple
+  // things that were smashed crumble (shake, shrink, fade); teleported things dissolve in pink (sender colour)
   function drawDying(c, T) {
     const S = L.s;
     G.dying = G.dying.filter(d => T - d.t < 0.6);
@@ -1933,7 +2038,7 @@
     const x = o.rx + 0.5, y = o.ry + 0.5, r = Math.random, f = dt * 60;
     if (o.t === 'generator' && o.src && r() < 0.25 * f) P(x + 0.18 + r() * 0.15, y + (r() - 0.5) * 0.3, (r() - 0.5) * 1.5, -0.5 - r(), 0.3, '#bff8ff', 0.025, 'spark');
     if (o.t === 'heater' && o.fire && r() < 0.35 * f) P(x + (r() - 0.5) * 0.6, y - 0.3, (r() - 0.5) * 0.3, -0.8 - r() * 0.8, 0.7, r() < 0.5 ? '#ffb03a' : '#ff6a2a', 0.022, 'spark');
-    if (o.boil && r() < 0.2 * f) P(x + (o.d === 0 ? 0.45 : -0.45), y - 0.12, (o.d === 0 ? 0.4 : -0.4), -0.6, 0.8, '#eef4ff', 0.06, 'smoke');
+    if (o.boil && r() < 0.12 * f) P(x + (o.d === 0 ? 0.45 : -0.45), y - 0.12, (o.d === 0 ? 0.22 : -0.22), -0.32, 1.3, '#eef4ff', 0.06, 'smoke');
     const moving = Math.abs(o.rx - o.x) + Math.abs(o.ry - o.y) > 0.05;
     if (BOT_TYPES.includes(o.t) && moving && r() < 0.5 * f) {
       if (o.t === 'helibot') P(x + (r() - 0.5) * 0.6, y - 0.35, (r() - 0.5) * 1.2, 0.2, 0.4, '#c9d6f0', 0.03, 'smoke');
@@ -1965,7 +2070,7 @@
       p.x += p.vx * dt; p.y += p.vy * dt;
       const a = Math.max(0, p.life / p.max);
       c.globalAlpha = p.kind === 'smoke' ? a * 0.35 : a;
-      if (p.kind === 'ring') { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = p.color; c.lineWidth = Math.max(1.5, S * 0.06 * a); c.beginPath(); c.arc(X(p.x), Y(p.y), S * (p.size + (1 - a) * 2.2), 0, TAU); c.stroke(); c.restore(); }
+      if (p.kind === 'ring') { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = p.color; c.lineWidth = Math.max(1.5, S * 0.06 * a); c.beginPath(); c.arc(X(p.x), Y(p.y), S * (p.size + (1 - a) * 1.1), 0, TAU); c.stroke(); c.restore(); }
       else if (p.kind === 'spark') { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = p.color; c.beginPath(); c.arc(X(p.x), Y(p.y), S * p.size, 0, TAU); c.fill(); c.restore(); }
       else if (p.kind === 'confetti' || p.kind === 'debris') { c.save(); c.translate(X(p.x), Y(p.y)); c.rotate(p.life * 8); c.fillStyle = p.color; c.fillRect(-S * p.size, -S * p.size * 0.5, S * p.size * 2, S * p.size); c.restore(); }
       else { c.fillStyle = p.color; c.beginPath(); c.arc(X(p.x), Y(p.y), S * p.size, 0, TAU); c.fill(); }
@@ -2026,22 +2131,24 @@
   const B1 = document.createElement('canvas'), B2 = document.createElement('canvas'), B3 = document.createElement('canvas'), B4 = document.createElement('canvas');
   const b1 = B1.getContext('2d'), b2 = B2.getContext('2d'), b3 = B3.getContext('2d'), b4 = B4.getContext('2d');
   function bloom() {
-    const w = Math.max(1, cv.width >> 2), h = Math.max(1, cv.height >> 2);
+    const w = Math.max(1, cv.width >> 3), h = Math.max(1, cv.height >> 3);
     if (B1.width !== w || B1.height !== h) { B1.width = B2.width = w; B1.height = B2.height = h; B3.width = Math.max(1, w >> 1); B3.height = Math.max(1, h >> 1); B4.width = Math.max(1, w >> 2); B4.height = Math.max(1, h >> 2); }
     b1.globalCompositeOperation = 'copy'; b1.drawImage(cv, 0, 0, w, h);
-    for (let i = 0; i < 3; i++) { b2.globalCompositeOperation = 'copy'; b2.drawImage(B1, 0, 0); b1.globalCompositeOperation = 'multiply'; b1.drawImage(B2, 0, 0); }
+    for (let i = 0; i < 2; i++) { b2.globalCompositeOperation = 'copy'; b2.drawImage(B1, 0, 0); b1.globalCompositeOperation = 'multiply'; b1.drawImage(B2, 0, 0); }
     b3.globalCompositeOperation = 'copy'; b3.drawImage(B1, 0, 0, B3.width, B3.height);
     b4.globalCompositeOperation = 'copy'; b4.drawImage(B3, 0, 0, B4.width, B4.height);
     const c = ctx; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true;
-    c.globalAlpha = 0.45; c.drawImage(B1, 0, 0, cv.width, cv.height);
-    c.globalAlpha = 0.7; c.drawImage(B3, 0, 0, cv.width, cv.height);
-    c.globalAlpha = 0.8; c.drawImage(B4, 0, 0, cv.width, cv.height);
+    // thick (zoomed-in) wires bloom far more than thin ones, so soften the bloom as the squares get bigger
+    const k = Math.max(0.3, Math.min(1, 42 / Math.max(1, L.s)));
+    c.globalAlpha = 0.55 * k; c.drawImage(B3, 0, 0, cv.width, cv.height);
+    c.globalAlpha = 0.85 * k; c.drawImage(B4, 0, 0, cv.width, cv.height);
     c.restore();
   }
   function drawBackdrop(c, T) { c.clearRect(0, 0, CW, CH); }
 
   let last = performance.now();
   function frame(now) {
+    perfSample(now - last);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; G.frameDt = dt;
     G.time += dt; const T = G.time;
     const s = G.sim;
@@ -2056,10 +2163,12 @@
     const c = ctx;
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     drawBackdrop(c, T);
+    if (s && G.screen === 'play') stepView(dt);
+    if (s && bgDirty) { bgDirty = false; buildBg(); }
     if (s && bgCache) {
       c.save();
       let shx = 0, shy = 0;
-      if (G.shake > 0) { G.shake = Math.max(0, G.shake - dt * 1.5); shx = (Math.random() - 0.5) * G.shake * 10; shy = (Math.random() - 0.5) * G.shake * 10; }
+      if (G.shake > 0) { G.shake = Math.max(0, G.shake - dt * 1.5); shx = (Math.random() - 0.5) * G.shake * 6; shy = (Math.random() - 0.5) * G.shake * 6; }
       c.setTransform(1, 0, 0, 1, shx * DPR, shy * DPR);
       c.drawImage(bgCache, 0, 0);
       c.setTransform(DPR, 0, 0, DPR, shx * DPR, shy * DPR);
@@ -2086,7 +2195,7 @@
       }
       c.restore();
       c.restore();
-      if (G.fx) bloom();
+      if (G.fx && PERF.q >= 2) bloom();
       c.save(); c.setTransform(DPR, 0, 0, DPR, 0, 0);
       drawOverlay(c, T);
       c.restore();
@@ -2097,7 +2206,7 @@
         if (tg) for (let k = 0; k < 4; k++) { const nx = tg.x + DX[k], ny = tg.y + DY[k]; if (s.inb(nx, ny) && s.wire[s.idx(nx, ny)] && s.live[s.idx(nx, ny)] && charge(s.idx(nx, ny), T) >= 1) ready = true; }
         if (ready || T - (G.pendingWin.t0 || (G.pendingWin.t0 = T)) > 4) {
           const pw = G.pendingWin; G.pendingWin = null;
-          G.won = true; sfx('win'); haptic('success'); confetti(); G.shake = 0.3; updatePanel();
+          G.won = true; sfx('win'); haptic('success'); confetti(); G.shake = 0.12; updatePanel();
           setTimeout(() => { if (G.won && G.li === pw.li && G.sim === pw.sim) showWin(); }, 1500);
         }
       }
@@ -2573,7 +2682,7 @@
     showScreen('play');
     requestAnimationFrame(() => { resize(); G.sweep = 1; });
   }
-  function playCustom(l) { G.custom = Object.assign({}, l); G.daily = null; G.testing = false; startCustom(); $('#app').classList.remove('testing'); }
+  function playCustom(l) { G.skillz = null; G.custom = Object.assign({}, l); G.daily = null; G.testing = false; startCustom(); $('#app').classList.remove('testing'); }
   function showCustomWin() {
     const st = $('#winStars').children; for (let k = 0; k < 3; k++) { st[k].className = ''; void st[k].offsetWidth; st[k].className = 'on'; }
     $('#winRibbon').textContent = G.testing ? 'LEVEL TESTED' : 'CIRCUIT COMPLETE';
@@ -2594,7 +2703,9 @@
     saveCustoms(); sfx('charge'); haptic('success'); bumpStat('saved');
     if (Cloud.user() && Cloud.enabled()) Cloud.saveMyLevel(l, encodeLevel(l, true)).catch(() => toast('Saved on this device. Cloud save failed, it will retry on the next sync.'));
     toast(l.verified ? 'Saved to My Levels ✓ (solvable).' : 'Saved as a draft. Tap Share to check it can be solved before sending it to anyone.');
+    if (l.verified) setTimeout(() => { openModal('share'); }, 500);   // tested levels go to Community straight away, with a code to share
   }
+  function levelSig(l) { return JSON.stringify([l.name, l.w, l.h, l.map, l.fixed, l.inv, l.sol]); }
   function encodeLevel(l, withId) { const s = JSON.stringify({ v: 1, n: l.name, h: l.hint, w: l.w, H: l.h, m: l.map, f: l.fixed, i: l.inv, s: l.sol, ok: l.verified, id: withId ? l.id : undefined }); return 'VW1.' + btoa(unescape(encodeURIComponent(s))); }
   function decodeLevelKeepId(code) { const l = decodeLevel(code); try { const o = JSON.parse(decodeURIComponent(escape(atob(code.trim().replace(/^VW1\./, ''))))); if (o.id) l.id = o.id; } catch (e) { } return l; }
   function decodeLevel(code) {
@@ -2612,12 +2723,14 @@
       $('#edModalTitle').textContent = 'Share this level';
       $('#edModalText').textContent = 'Copy this code and send it to anyone. They paste it in Level editor → Board → Load a code.';
       ta.value = encodeLevel(toLevel(ED.data)); ta.readOnly = true; go.textContent = 'Copy code';
-      if (Cloud.user() && Cloud.enabled()) {
-        $('#edModalText').textContent = 'Getting a short code…';
-        Cloud.publish(toLevel(ED.data), ta.value).then(sc => { ta.value = sc; $('#edModalText').textContent = 'Send this short code to anyone. They tap Levels → My Levels → Play a code and type it in.'; })
+      const lv = toLevel(ED.data), mine = customs.find(c => c.id === lv.id), sig = levelSig(lv);
+      if (mine && mine.code && mine.codeSig === sig) { ta.value = mine.code; $('#edModalText').textContent = 'This level is in Community levels. Send this code to friends: they tap Levels → Community, or Play a code and type it in.'; }
+      else if (Cloud.user() && Cloud.enabled()) {
+        $('#edModalText').textContent = 'Publishing to Community levels…';
+        Cloud.publish(lv, ta.value).then(sc => { ta.value = sc; if (mine) { mine.code = sc; mine.codeSig = sig; saveCustoms(); } bumpStat('published'); $('#edModalText').textContent = 'Published! Your level is now in Community levels for everyone. Send this code to friends: they tap Levels → Community, or Play a code and type it in.'; })
           .catch(() => { $('#edModalText').textContent = 'Could not get a short code right now, so here is the full code. It works just the same: Levels → My Levels → Play a code.'; });
-      } else $('#edModalText').textContent = 'Copy this code and send it to anyone. They tap Levels → My Levels → Play a code and paste it. Sign in to get a short code instead.';
-      go.onclick = () => { ta.select(); const done = () => { toast('Code copied.'); }; if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(done, () => { ta.select(); toast('Select the code and copy it.'); }); else toast('Select the code and copy it.'); };
+      } else $('#edModalText').textContent = 'Sign in (Settings › Account) to publish it in Community levels and get a short code. Meanwhile, copy this full code for friends: they tap Levels → My Levels → Play a code and paste it.';
+      go.onclick = () => { ta.select(); const done = () => { toast('Code copied.'); if (navigator.share && /^VW-/.test(ta.value)) navigator.share({ text: 'Can you solve my Circuit Forge level? Code: ' + ta.value + ' (Levels → Community → Play a code)' }).catch(() => { }); }; if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(done, () => { ta.select(); toast('Select the code and copy it.'); }); else toast('Select the code and copy it.'); };
     } else if (mode === 'play') {
       $('#edModalTitle').textContent = 'Play a friend\'s level';
       $('#edModalText').textContent = 'Type the short code (like VW-7KQ2XM) or paste the full code you were sent, then tap Play.';
@@ -2695,11 +2808,15 @@
     pb.innerHTML = '<span class="tile">⌨</span><span class="stars"></span><span class="nm">Play a code</span>';
     pb.addEventListener('click', () => { actx(); sfx('pick'); openModal('play'); });
     g.appendChild(pb);
+    const cb = document.createElement('button'); cb.type = 'button'; cb.className = 'lv newLv';
+    cb.innerHTML = '<span class="tile">🌍</span><span class="stars"></span><span class="nm">Community</span>';
+    cb.addEventListener('click', () => { actx(); sfx('pick'); showScreen('community'); });
+    g.appendChild(cb);
     customs.forEach((l, i) => {
       const w = document.createElement('div'); w.className = 'lv mine';
       w.innerHTML = '<button type="button" class="tile"></button><span class="stars"></span><span class="nm"></span><span class="myBtns"><button type="button" class="ed">Edit</button><button type="button" class="del">Delete</button></span>';
       w.querySelector('.tile').textContent = 'M' + (i + 1); w.querySelector('.tile').setAttribute('aria-label', 'Play ' + l.name);
-      w.querySelector('.stars').textContent = l.verified ? 'TESTED' : 'UNTESTED';
+      w.querySelector('.stars').textContent = l.code && l.codeSig === levelSig(l) ? l.code : (l.verified ? 'TESTED' : 'UNTESTED');
       w.querySelector('.nm').textContent = l.name;
       w.querySelector('.tile').addEventListener('click', () => { actx(); sfx('pick'); playCustom(l); });
       w.querySelector('.ed').addEventListener('click', () => { actx(); sfx('pick'); openEditor(l); });
@@ -2713,18 +2830,74 @@
     return sec;
   }
 
+  // ---------------- COMMUNITY LEVELS ----------------
+  let cmOrder = 'new';
+  const cmSeen = () => { try { return JSON.parse(localStorage.getItem('voltworks.cmPlayed') || '{}'); } catch (e) { return {}; } };
+  const cmHidden = () => { try { return JSON.parse(localStorage.getItem('voltworks.cmHidden') || '[]'); } catch (e) { return []; } };
+  function playCommunity(c) {
+    let l; try { l = decodeLevel(c.code); } catch (e) { toast('This level could not be loaded.'); sfx('bad'); return; }
+    if (!l.verified) { toast('This level could not be verified as solvable, so it cannot be played.'); sfx('bad'); return; }
+    l.name = c.name; l.cid = c.id; l.author = c.author;
+    const seen = cmSeen(); if (!seen[c.id]) { seen[c.id] = 1; try { localStorage.setItem('voltworks.cmPlayed', JSON.stringify(seen)); } catch (e) { } Cloud.countPlay(c.id); }
+    playCustom(l); toast(c.name + ' by ' + c.author);
+  }
+  function cmCard(c, mine) {
+    const d = document.createElement('div'); d.className = 'cmCard';
+    d.innerHTML = '<span class="nm"></span><span class="meta"></span><span class="acts"><button type="button" class="cp">Code</button><button type="button" class="play">Play</button>' + (mine ? '' : '<button type="button" class="rep" aria-label="Report this level">⚑</button>') + '</span>';
+    d.querySelector('.nm').textContent = c.name;
+    d.querySelector('.meta').textContent = (mine ? c.id : 'by ' + c.author + ' · ' + c.id) + (c.w ? ' · ' + c.w + '×' + c.h : '') + (c.parts ? ' · ' + c.parts + ' parts' : '') + (c.plays != null ? ' · ' + c.plays + ' play' + (c.plays === 1 ? '' : 's') : '');
+    d.querySelector('.play').addEventListener('click', () => { actx(); sfx('pick'); playCommunity(c); });
+    d.querySelector('.cp').addEventListener('click', () => {
+      sfx('pick'); const txt = 'Can you solve my Circuit Forge level "' + c.name + '"? Code: ' + c.id + ' (Levels → Community → Play a code)';
+      if (navigator.share) navigator.share({ text: txt }).catch(() => { });
+      else if (navigator.clipboard) navigator.clipboard.writeText(c.id).then(() => toast('Code ' + c.id + ' copied.'), () => toast('Code: ' + c.id));
+      else toast('Code: ' + c.id);
+    });
+    const rep = d.querySelector('.rep');
+    if (rep) rep.addEventListener('click', () => {
+      if (!rep.dataset.armed) { rep.dataset.armed = '1'; rep.textContent = 'Report?'; setTimeout(() => { if (rep.isConnected) { delete rep.dataset.armed; rep.textContent = '⚑'; } }, 2500); return; }
+      Cloud.reportLevel(c.id, 'inappropriate', installId()).catch(() => { });
+      const h = cmHidden(); h.push(c.id); try { localStorage.setItem('voltworks.cmHidden', JSON.stringify(h)); } catch (e) { }
+      d.remove(); toast('Thanks. The level is hidden and will be reviewed.');
+    });
+    return d;
+  }
+  function buildCommunity() {
+    const box = $('#cmList');
+    document.querySelectorAll('.cmSeg button').forEach(b => b.classList.toggle('on', b.dataset.o === cmOrder));
+    if (cmOrder === 'mine') {
+      box.innerHTML = '';
+      const mine = customs.filter(l => l.code && l.codeSig === levelSig(l));
+      if (!mine.length) { box.innerHTML = '<div class="cmMsg">You haven\'t published a level yet. Open the editor, build a level, test-play it until you win, then tap Save. It goes to Community and you get a code to share.</div>'; return; }
+      mine.forEach(l => box.appendChild(cmCard({ id: l.code, name: l.name, author: '', code: encodeLevel(l), w: l.w, h: l.h, parts: (l.sol || []).length }, true)));
+      return;
+    }
+    if (!Cloud.enabled()) { box.innerHTML = '<div class="cmMsg">Community levels need the online features, which are off in this build.</div>'; return; }
+    box.innerHTML = '<div class="cmMsg">Loading levels…</div>';
+    const want = cmOrder;
+    Cloud.listCommunity(want, 40).then(list => {
+      if (cmOrder !== want) return;
+      const hid = new Set(cmHidden()); list = list.filter(c => !hid.has(c.id));
+      box.innerHTML = '';
+      if (!list.length) { box.innerHTML = '<div class="cmMsg">No levels here yet. Be the first: build one in the editor and Save it.</div>'; return; }
+      list.forEach(c => box.appendChild(cmCard(c, Cloud.user() && c.uid === Cloud.user().uid)));
+    }).catch(() => { if (cmOrder === want) box.innerHTML = '<div class="cmMsg">Could not load community levels. Check your connection and try again.</div>'; });
+  }
+  document.querySelectorAll('.cmSeg button').forEach(b => b.addEventListener('click', () => { sfx('pick'); cmOrder = b.dataset.o; buildCommunity(); }));
+  $('#cmBack').addEventListener('click', () => { sfx('pick'); showScreen('levels'); });
+
   // ---------------- WIRING UP ----------------
   $('#playBtn').addEventListener('click', () => { actx(); sfx('pick'); const next = LEVELS.findIndex((_, i) => progress.done[i] == null); loadLevel(next < 0 ? LEVELS.length - 1 : next); });
   $('#levelsBtn').addEventListener('click', () => { actx(); sfx('pick'); showScreen(G.daily ? 'daily' : 'levels'); });
   $('#editorBtn').addEventListener('click', () => { actx(); sfx('pick'); openEditor(null); });
-  $('#menuBtn').addEventListener('click', () => { sfx('pick'); if (G.testing) { backToEditor(); return; } showScreen(G.daily ? 'daily' : 'levels'); });
+  $('#menuBtn').addEventListener('click', () => { sfx('pick'); if (G.skillz) { skillzQuit(); return; } if (SKILLZ_ONLY) { showScreen('title'); return; } if (G.testing) { backToEditor(); return; } showScreen(G.daily ? 'daily' : 'levels'); });
   $('#lvBack').addEventListener('click', () => { sfx('pick'); if (G.lastGame === 'edit' && ED.data) { backToEditor(); return; } if (G.sim) showScreen('play'); else showScreen('title'); });
   $('#powerBtn').addEventListener('click', togglePower);
-  window.__VWpower = togglePower;
-  $('#resetBtn').addEventListener('click', () => { actx(); resetBoard(); });
+  window.__VWpower = togglePower; window.__VWrebuild = () => rebuild(); window.__VWperf = PERF; window.__VWsync = q => cloudSync(q); window.__VWprogress = () => progress; window.__VWhint = () => { const s = nextHintPart(level()); return { s, keep: (G.hintKeep || []).length }; };
+  $('#resetBtn').addEventListener('click', () => { actx(); if (G.skillz && G.sim && G.sim.on && !G.won) skillzFail(); resetBoard(); });
   $('#clearBtn').addEventListener('click', () => { actx(); if (!editable()) resetBoard(); G.placed = []; rebuild(); sfx('remove'); toast('All parts returned to the tray.'); });
   $('#hintBtn').addEventListener('click', hint);
-  $('#winNext').addEventListener('click', async () => { sfx('pick'); if (G.daily) { $('#win').hidden = true; await MONEY.afterWin(999); const left = DAILY.set ? DAILY.set.findIndex((_, q) => !dRec(DAILY.date, q)) : -1; if (left >= 0 && DAILY.date === utcDate()) playDaily(left); else showScreen('daily'); return; } if (G.custom) { $('#win').hidden = true; showScreen('levels'); return; } const done = G.li; await MONEY.afterWin(done); loadLevel(Math.min(LEVELS.length - 1, done + 1)); });
+  $('#winNext').addEventListener('click', async () => { sfx('pick'); if (SKILLZ_ONLY && !G.skillz) { $('#win').hidden = true; if (G.li < SK_TUT_LEVELS - 1) loadLevel(G.li + 1); else finishSkTutorial(); return; } if (G.daily) { $('#win').hidden = true; await MONEY.afterWin(999); const left = DAILY.set ? DAILY.set.findIndex((_, q) => !dRec(DAILY.date, q)) : -1; if (left >= 0 && DAILY.date === utcDate()) playDaily(left); else showScreen('daily'); return; } if (G.custom) { $('#win').hidden = true; showScreen('levels'); return; } const done = G.li; await MONEY.afterWin(done); loadLevel(Math.min(LEVELS.length - 1, done + 1)); });
   $('#winReplay').addEventListener('click', () => { sfx('pick'); G.levelT0 = G.time; resetBoard(); });
   $('#winLevels').addEventListener('click', () => { sfx('pick'); $('#win').hidden = true; showScreen(G.daily ? 'daily' : 'levels'); });
   const muteBtn = $('#muteBtn');
@@ -2737,7 +2910,9 @@
   try {
     const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
     if (App) App.addListener('backButton', () => {
-      if (!$('#hintPop').hidden) { $('#hintPop').hidden = true; }
+      if (G.screen === 'play' && G.skillz) { skillzQuit(); }
+      else if (SKILLZ_ONLY) { if (G.screen === 'title') App.exitApp(); else { $('#win').hidden = true; showScreen('title'); } }
+      else if (!$('#hintPop').hidden) { $('#hintPop').hidden = true; }
       else if (!$('#win').hidden) { $('#win').hidden = true; showScreen('levels'); }
       else if (G.screen === 'shop') $('#shopBack').click();
       else if (G.screen === 'daily') showScreen('title');
@@ -2748,6 +2923,96 @@
       else App.exitApp();
     });
   } catch (e) { }
+  // =====================================================================
+  // SKILLZ CASH MATCH (see skillz.js)
+  // 3 puzzles picked from the daily pool with the match seed, so every player in the match gets the same
+  // puzzles. 3-minute limit. Score = 1000 per solved puzzle + 10 per second left if all 3 are solved,
+  // minus 50 for each power-on that didn't solve the puzzle. No hints, ads or bought items during a match.
+  // =====================================================================
+  function startSkillzMatch(info) {
+    const C = SKILLZ.config;
+    $('#win').hidden = true; $('#hintPop').hidden = true;
+    G.skillz = { info, list: SKILLZ.pickPuzzles(info.seed, DAILY_POOL), k: 0, solved: 0, fails: 0, t0: Date.now(), done: false };
+    G.skillz.list.forEach(padLevel);
+    $('#app').classList.add('skillz');
+    clearInterval(G.skillzTimer); G.skillzTimer = setInterval(skillzTick, 250);
+    skillzLoad(0);
+    toast('Solve ' + C.puzzles + ' puzzles in ' + Math.round(C.timeLimit / 60) + ' minutes: Hard, Very hard, then Expert. Every failed power-on costs ' + C.perFail + ' points.');
+  }
+  function skillzLeft() { return G.skillz ? Math.max(0, SKILLZ.config.timeLimit - (Date.now() - G.skillz.t0) / 1000) : 0; }
+  function skillzScore() { const z = G.skillz; return z ? SKILLZ.score(z.solved, z.fails, skillzLeft()) : 0; }
+  function skillzLoad(k) {
+    const z = G.skillz, l = z.list[k];
+    z.k = k; G.custom = JSON.parse(JSON.stringify(l)); G.daily = null; G.testing = false; G.levelT0 = G.time;
+    startCustom();
+    $('#app').classList.remove('testing');
+    $('#lvlNum').textContent = (k + 1) + '/' + z.list.length;
+    const tierName = (SKILLZ.config.tierNames || {})[l.tier] || '';
+    setTip(null, (z.info.isCash === false ? 'MATCH' : 'CASH MATCH') + (tierName ? ' · ' + tierName.toUpperCase() : ''), l.name, 'Puzzle ' + (k + 1) + ' of ' + z.list.length + (tierName ? ' (' + tierName + ')' : '') + '. No hints in tournaments.');
+    refreshBanner(); skillzTick();
+  }
+  function skillzTick() {
+    const z = G.skillz; if (!z || z.done) { clearInterval(G.skillzTimer); return; }
+    const left = skillzLeft(), m = Math.floor(left / 60), sec = Math.floor(left % 60);
+    const k = $('.lvK'); if (k) k.textContent = (z.info.isCash === false ? 'MATCH' : 'CASH') + ' · ' + m + ':' + String(sec).padStart(2, '0') + ' · ' + skillzScore() + ' pts';
+    if (left <= 0) skillzEnd('time');
+  }
+  function skillzFail() { const z = G.skillz; if (!z || z.done) return; z.fails++; SKILLZ.updateScore(skillzScore()); }
+  function showSkillzWin() {
+    const z = G.skillz; if (!z || z.done) return;
+    z.solved++; SKILLZ.updateScore(skillzScore());
+    if (z.k + 1 < z.list.length) { toast('Solved! Puzzle ' + (z.k + 2) + ' of ' + z.list.length + '…'); setTimeout(() => { if (G.skillz === z && !z.done) skillzLoad(z.k + 1); }, 600); }
+    else skillzEnd('solved');
+  }
+  async function skillzEnd(why) {
+    const z = G.skillz; if (!z || z.done) return;
+    z.done = true; clearInterval(G.skillzTimer);
+    const final = SKILLZ.score(z.solved, z.fails, skillzLeft());
+    toast((why === 'time' ? 'Time is up! ' : 'All puzzles solved! ') + 'Final score: ' + final);
+    await new Promise(r => setTimeout(r, 1200));
+    await SKILLZ.finish(final);
+    G.skillz = null; G.custom = null; $('#app').classList.remove('skillz');
+    showScreen('title');
+  }
+  // =====================================================================
+  // THE SKILLZ APP (SKILLZ_ONLY builds)
+  // No level list, daily challenges, editor, shop, ads or sign-in. Home has Play (opens Skillz) and How to play.
+  // The first time, Play runs a short tutorial (levels 1-3 with the walkthrough and the helping hand), then
+  // opens Skillz. Matches are 3 puzzles: Hard, Very hard and Expert (see SKILLZ_CONFIG in skillz.js).
+  // =====================================================================
+  const SK_TUT_LEVELS = 3;
+  function skTutDone() { try { return localStorage.getItem('cf.skTut') === '1'; } catch (e) { return false; } }
+  function startSkTutorial() {
+    try { localStorage.removeItem('voltworks.tutDone'); } catch (e) { }
+    $('#win').hidden = true; loadLevel(0);
+  }
+  function finishSkTutorial() {
+    try { localStorage.setItem('cf.skTut', '1'); } catch (e) { }
+    showScreen('title');
+    toast('Tutorial done! Now compete in Skillz tournaments.');
+    setTimeout(openSkillz, 900);
+  }
+  function openSkillz() {
+    if (!SKILLZ.available()) { toast('Tournaments open in the Skillz app on your phone.'); return; }
+    SKILLZ.launch();
+  }
+  function startSkillzApp() {
+    document.body.classList.add('skillzOnly');
+    $('#playBtn').addEventListener('click', e => { e.stopImmediatePropagation(); actx(); sfx('pick'); if (skTutDone()) openSkillz(); else startSkTutorial(); }, true);
+    $('#skHow').hidden = false;
+    $('#skHow').addEventListener('click', () => { actx(); sfx('pick'); startSkTutorial(); });
+    updateHome();
+    // a match Skillz hands over always wins; otherwise new players start with the tutorial
+    let matchOpened = false;
+    SKILLZ.init(info => { matchOpened = true; startSkillzMatch(info); }, info => { if (info && info.inMatch) matchOpened = true; });
+    if (!skTutDone()) setTimeout(() => { if (!matchOpened && !G.skillz && G.screen === 'title') startSkTutorial(); }, 700);
+  }
+  // leaving a match early submits the score so far (Skillz asks for a score rather than an abort whenever possible)
+  function skillzQuit() {
+    const z = G.skillz; if (!z || z.done) return;
+    if (window.confirm('Leave this match? Your score so far (' + skillzScore() + ') will be submitted.')) skillzEnd('quit');
+  }
+
   // =====================================================================
   // DAILY CHALLENGES
   // Five hard levels a day (UTC date), Monday easiest, the weekend extreme. Today's set comes from the
@@ -2771,8 +3036,30 @@
     let t = dTierOf(date); for (let dd = 1; !(T[t] && T[t].length) && dd < 6; dd++) t = T[t - dd] && T[t - dd].length ? t - dd : T[t + dd] && T[t + dd].length ? t + dd : t;   // nearest tier that has levels
     const idx = T[t] || [], wk = Math.floor((dayNum(date) + 3) / 7);
     if (!idx.length) return [];
-    const sun = new Date(date + 'T00:00:00Z').getUTCDay() === 0, off = t === 5 ? wk * 10 + (sun ? 5 : 0) : wk * 5, out = [];
-    for (let j = 0; j < 5 && j < idx.length; j++) out.push(DAILY_POOL[idx[(off + j) % idx.length]]);
+    // Mix: the same built-in levels come back, in new combinations. Each week a tier hands out a block of
+    // levels (5 for a weekday, 10 for a weekend: Saturday gets the first 5, Sunday the rest). Levels used in the
+    // last `rest` weeks sit out; the rest are drawn at random, longest-rested first in weight, and any level
+    // that has waited too long is always picked. Seeded by tier + week from a fixed start, so every player
+    // sees the same set and nothing needs a server.
+    const sun = new Date(date + 'T00:00:00Z').getUTCDay() === 0, n = idx.length, blk = Math.min(t === 5 ? 10 : 5, n);
+    const rest = Math.max(0, Math.floor((n - blk) / blk)), W0 = 2944;   // week of 2026-06-01 (any fixed week works)
+    const key = t + ':' + n, C = (poolSet.cache = poolSet.cache || {})[key] || (poolSet.cache[key] = { w: W0 - 1, last: idx.map(() => -1e9), sets: {} });
+    const rnd32 = seed => { let x = (seed + 0x6D2B79F5) >>> 0; x = Math.imul(x ^ (x >>> 15), 1 | x); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+    const target = Math.max(W0, wk);
+    if (target <= C.w && !C.sets[target]) { C.w = W0 - 1; C.last = idx.map(() => -1e9); C.sets = {}; }   // older week than the cache holds: replay
+    while (C.w < target) {
+      const w = ++C.w, ok = idx.map((_, i) => i).filter(i => w - C.last[i] > rest);
+      const must = ok.filter(i => w - C.last[i] > rest + 3).sort((a, b) => C.last[a] - C.last[b]);
+      const pick = must.slice(0, blk), left = ok.filter(i => !pick.includes(i));
+      // weighted draw without replacement: weight grows with how long the level has rested
+      left.map(i => ({ i, k: Math.pow(rnd32(w * 131 + t * 7 + i * 977), 1 / Math.min(50, w - C.last[i])) })).sort((a, b) => b.k - a.k)
+        .slice(0, blk - pick.length).forEach(o => pick.push(o.i));
+      pick.forEach(i => { C.last[i] = w; }); C.sets[w] = pick.map(i => idx[i]);
+      delete C.sets[w - 60];
+    }
+    const blockIdx = C.sets[target] || idx.slice(0, blk), part = t === 5 ? (sun ? blockIdx.slice(5, 10) : blockIdx.slice(0, 5)) : blockIdx;
+    const out = (part.length ? part : blockIdx.slice(0, 5)).map(k => DAILY_POOL[k]);
+    out.sort((a, b) => (a.sol || []).length - (b.sol || []).length);   // inside a day: fewest parts first
     return out.map(l => JSON.parse(JSON.stringify(l)));
   }
   const DAILY = { date: null, set: null, src: 'pool', loading: null };
@@ -2832,7 +3119,7 @@
   }
   function playDaily(k) {
     const l = DAILY.set && DAILY.set[k]; if (!l) return;
-    G.custom = JSON.parse(JSON.stringify(l)); G.daily = { date: DAILY.date, k, tier: l.dTier }; G.testing = false;
+    G.skillz = null; G.custom = JSON.parse(JSON.stringify(l)); G.daily = { date: DAILY.date, k, tier: l.dTier }; G.testing = false;
     G.levelT0 = G.time; G.paidHints = new Set(); markDay();
     startCustom();
     $('#app').classList.remove('testing');
@@ -2870,7 +3157,7 @@
   // daily challenges unlock once every machine has been met: all levels up to the last one that introduces a new part
   function dailyUnlockLevel() { let m = 0; LEVELS.forEach((L, i) => { if (L.intro && L.intro.length) m = i; }); return m; }
   function dailyLearned() { const last = dailyUnlockLevel(); let n = 0; for (let i = 0; i <= last; i++) if (progress.done[i] != null) n++; return [n, last + 1]; }
-  function dailyOpen() { const [n, of] = dailyLearned(); return n >= of; }
+  function dailyOpen() { if (MONEY.perk('dailies')) return true; const [n, of] = dailyLearned(); return n >= of; }
   function updateDailyCard() {
     const c0 = $('#dailyCard');
     if (!dailyOpen()) {
@@ -2914,7 +3201,7 @@
   // Level packs are Firestore docs level_packs/{id}: start (first level number, e.g. 101), title, sub and
   // codes (level share codes). They are appended after the built-in levels, so no app update is needed.
   // =====================================================================
-  const MAX_LEVELS = 1000, APP_VERSION = '1.0';
+  const MAX_LEVELS = 1000, APP_VERSION = '1.0.11';
   const BUILTIN_LEVELS = LEVELS.length;
   const PACK_CLS = ['c-elec', 'c-heat', 'c-tool', 'c-bot'];
   const DIRW = ['right', 'down', 'left', 'up'];
@@ -3004,6 +3291,9 @@
     if (data && data.li != null && data.placed) { loadLevel(data.li); G.placed = data.placed; G.uid = 1000; rebuild(); }
     else showScreen('title');
     requestAnimationFrame(frame); requestAnimationFrame(titleFx);
+    // Skillz builds only: a cash-match button on Home, and a match that starts as soon as Skillz hands one over
+    if (SKILLZ_ONLY) { startSkillzApp(); return; }
+    SKILLZ.init(startSkillzMatch, () => { const sb = $('#skillzBtn'); if (sb && sb.hidden) { sb.hidden = false; sb.addEventListener('click', () => { actx(); sfx('pick'); SKILLZ.launch(); }); } });
   }
   try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => (G.sim ? { li: G.li, placed: G.placed } : {})); } catch (e) { }
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
@@ -3014,22 +3304,23 @@
   const ICON_NOADS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 15l2-6 2 6M7.6 13.2h2.8M14 9h1.5a3 3 0 0 1 0 6H14z"/><path d="M3 3l18 18"/></svg>';
   const ICON_STAR = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>';
   const priceOf = key => { const p = MONEY.products().find(q => q.key === key); return p ? p.price : ''; };
-  function wantBanner() { return G.screen === 'play' && !G.testing && (G.daily ? true : !G.custom && G.li >= MONEY_CONFIG.bannerFromLevel - 1); }
+  function wantBanner() { return G.screen === 'play' && !G.testing && !G.skillz && (G.daily ? true : !G.custom && G.li >= MONEY_CONFIG.bannerFromLevel - 1); }
   function refreshBanner() { MONEY.banner(wantBanner()); }
   function updateMoneyUI() {
-    const n = MONEY.hintsLeft(), b = $('#hintBadge');
-    if (b) { const free = (G.custom && !G.daily) || G.testing; b.textContent = free ? '' : n > 0 ? String(n) : 'AD'; b.classList.toggle('ad', !free && n <= 0); }
-    const sh = $('#shopHints'); if (sh) sh.textContent = n;
-    const ss = $('#setShopSub'); if (ss) ss.textContent = n + ' hint' + (n === 1 ? '' : 's') + (MONEY.adFree() ? ' · no ads' : '') + (progress.all ? ' · all levels open' : '');
+    const n = MONEY.hintsLeft(), b = $('#hintBadge'), nt = n === Infinity ? '∞' : String(n);
+    if (b) { const free = (G.custom && !G.daily) || G.testing; b.textContent = free ? '' : n > 0 ? nt : 'AD'; b.classList.toggle('ad', !free && n <= 0); }
+    const sh = $('#shopHints'); if (sh) sh.textContent = nt;
+    const ss = $('#setShopSub'); if (ss) ss.textContent = (n === Infinity ? 'Unlimited hints' : n + ' hint' + (n === 1 ? '' : 's')) + (MONEY.adFree() ? ' · no ads' : '') + (progress.all ? ' · all levels open' : '');
     if (G.screen === 'shop') buildShop();
   }
   function buildShop() {
     const n = MONEY.hintsLeft(), w = MONEY.wallet();
-    $('#shopWallet').innerHTML = ICON_BULB + '<span>You have <b>' + n + '</b> hint' + (n === 1 ? '' : 's') + (w.free > 0 ? ' (' + w.free + ' free)' : '') + '</span>';
+    $('#shopWallet').innerHTML = ICON_BULB + (n === Infinity ? '<span>You have <b>unlimited</b> hints</span>' : '<span>You have <b>' + n + '</b> hint' + (n === 1 ? '' : 's') + (w.free > 0 ? ' (' + w.free + ' free)' : '') + '</span>');
     const P = MONEY.products(), body = $('#shopBody'); body.innerHTML = '';
     const buyBtn = p => { const own = p.once && MONEY.owned(p); return '<button class="sBuy' + (own ? ' owned' : '') + '" type="button" data-k="' + p.key + '">' + (own ? 'Owned' : p.price) + '</button>'; };
     const card = (p, ic, cls) => { const d = document.createElement('div'); d.className = 'sCard ' + (cls || ''); d.innerHTML = (p.tag ? '<span class="sTag">' + p.tag + '</span>' : '') + '<div class="sIc">' + ic + '</div><div class="sTx"><b>' + p.name + '</b><span>' + p.desc + '</span></div>' + buyBtn(p); return d; };
-    const forge = P.find(p => p.key === 'forge');
+    const forcedAds = MONEY_CONFIG.adsOn && (MONEY_CONFIG.bannerOn || MONEY_CONFIG.interstitialOn);
+    const forge0 = P.find(p => p.key === 'forge'), forge = forcedAds ? forge0 : Object.assign({}, forge0, { desc: 'Every level unlocked and 50 hints, and ad-free if ads ever return' });
     if (!MONEY.owned(forge) && !(MONEY.adFree() && progress.all)) body.appendChild(card(forge, ICON_STAR, 'hero'));
     const vid = document.createElement('div'); vid.className = 'sCard video'; vid.hidden = !MONEY.rewardedOn();
     vid.innerHTML = '<div class="sIc">▶</div><div class="sTx"><b>Free hint</b><span>Watch a short video to get 1 hint</span></div><button class="sBuy" type="button" data-k="video">Watch</button>';
@@ -3043,7 +3334,9 @@
     }
     body.appendChild(grid);
     const h2 = document.createElement('div'); h2.className = 'shopH'; h2.textContent = 'Upgrades'; body.appendChild(h2);
-    body.appendChild(card(P.find(p => p.key === 'noads'), ICON_NOADS));
+    // Remove Ads only makes sense while banner or between-level ads are switched on (Remote Config)
+    const noads = P.find(p => p.key === 'noads');
+    if (forcedAds || MONEY.owned(noads)) body.appendChild(card(noads, ICON_NOADS));
     body.appendChild(card(P.find(p => p.key === 'all'), ICON_LOCK));
     body.querySelectorAll('.sBuy:not(.owned)').forEach(b => b.addEventListener('click', async () => {
       actx(); sfx('pick'); haptic('light');
@@ -3084,6 +3377,7 @@
   document.querySelectorAll('#tabbar .tab').forEach(b => b.addEventListener('click', () => { actx(); sfx('pick'); haptic('light'); showScreen(b.dataset.tab); }));
   $('#rankChip').addEventListener('click', () => { actx(); sfx('pick'); showScreen('awards'); });
   function updateHome() {
+    if (SKILLZ_ONLY) { $('#playSub').textContent = skTutDone() ? 'Skillz tournaments' : 'Quick tutorial first'; return; }
     const next = LEVELS.findIndex((_, i) => progress.done[i] == null);
     $('#playSub').textContent = next < 0 ? 'All levels done · replay for points' : 'Level ' + (next + 1);
     let st = 0; for (let i = 0; i < LEVELS.length; i++) st += starsFor(i);
@@ -3108,6 +3402,7 @@
   const fitLogo = () => { const s = document.querySelector('.logo2'); if (!s) return; try { const bb = s.querySelector('.lgRim').getBBox(); if (bb.width > 10) s.setAttribute('viewBox', (bb.x - 16) + ' ' + (bb.y - 14) + ' ' + (bb.width + 32) + ' ' + (bb.height + 34)); } catch (e) { } };
   fitLogo(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitLogo); setTimeout(fitLogo, 1200);
   if (Cloud.user()) cloudSync(true);
+  setTimeout(() => { try { prefetchLeader(); } catch (e) { } }, 2500);   // so the leaderboard opens instantly
   window.__VW = G; window.__VWload = loadLevel; window.__VWL = L; window.__VWST = ST; window.__VWV = VIEW; window.__VWscreen = (x, y) => toScreen(L.ox + x * L.s, L.oy + y * L.s);
-  $('#fitBtn').addEventListener('click', () => { resetView(); sfx('pick'); });
+  $('#fitBtn').addEventListener('click', () => { fitView(); sfx('pick'); });
 })();

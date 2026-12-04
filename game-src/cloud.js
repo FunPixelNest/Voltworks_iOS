@@ -12,7 +12,8 @@ const CLOUD_CONFIG = Object.assign({
 }, (typeof window !== 'undefined' && window.VOLTWORKS_CLOUD) || {});
 const Cloud = (() => {
   const KEY = 'voltworks.account';
-  const on = () => !!(CLOUD_CONFIG.apiKey && CLOUD_CONFIG.projectId);
+  // off in the Skillz app: no accounts, cloud saves or leaderboards there (Skillz has its own)
+  const on = () => !(typeof SKILLZ_ONLY !== 'undefined' && SKILLZ_ONLY) && !!(CLOUD_CONFIG.apiKey && CLOUD_CONFIG.projectId);
   let acct = null;   // { uid, email, name, idToken, refreshToken, exp }
   try { acct = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { acct = null; }
   const save = () => { try { acct ? localStorage.setItem(KEY, JSON.stringify(acct)) : localStorage.removeItem(KEY); } catch (e) { } };
@@ -35,7 +36,7 @@ const Cloud = (() => {
   async function auth(kind, email, password, name) {
     if (!on()) throw new Error('Online accounts are not switched on in this build yet.');
     const j = await post(AUTH + (kind === 'up' ? 'signUp' : 'signInWithPassword') + '?key=' + CLOUD_CONFIG.apiKey, { email, password, returnSecureToken: true });
-    acct = { uid: j.localId, email: j.email, name: name || (j.displayName || email.split('@')[0]), idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + (+j.expiresIn - 60) * 1000, at: Date.now() };
+    acct = { uid: j.localId, email: j.email, name: name || (j.displayName || email.split('@')[0]), idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + (+j.expiresIn - 60) * 1000 };
     save(); return acct;
   }
   // Google / Apple: the phone's own sign-in hands us an ID token, Firebase turns it into a game account
@@ -46,7 +47,7 @@ const Cloud = (() => {
     const j = await post(AUTH + 'signInWithIdp?key=' + CLOUD_CONFIG.apiKey, { postBody: pb, requestUri: 'http://localhost', returnSecureToken: true, returnIdpCredential: true });
     const email = j.email || '';
     const name = (nameHint && nameHint.trim()) || j.displayName || j.fullName || j.firstName || (email ? email.split('@')[0] : 'Player');
-    acct = { uid: j.localId, email, name, provider: providerId, idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + (+j.expiresIn - 60) * 1000, at: Date.now() };
+    acct = { uid: j.localId, email, name, provider: providerId, idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + (+j.expiresIn - 60) * 1000 };
     save(); return acct;
   }
   async function token() {
@@ -75,6 +76,12 @@ const Cloud = (() => {
     return (j.documents || []).map(d => d.fields && d.fields.code && d.fields.code.stringValue).filter(Boolean);
   }
   async function saveProgressCloud(p) { await req('PATCH', 'users/' + acct.uid, { fields: { progress: S(JSON.stringify(p)), name: S(acct.name) } }, true); }
+  // perks you grant a player by email in Firestore: perks/{email} { unlimitedHints, allLevels, dailies: true }. Only that player can read it; nobody can write it from the app.
+  async function getPerks() {
+    if (!acct || !acct.email) return {};
+    try { const j = await req('GET', 'perks/' + encodeURIComponent(acct.email.trim().toLowerCase()), null, true); const f = j.fields || {}; const b = k => !!(f[k] && f[k].booleanValue); return { unlimitedHints: b('unlimitedHints'), allLevels: b('allLevels'), dailies: b('dailies') }; }
+    catch (e) { return e.status === 404 || e.status === 403 ? {} : null; }
+  }
   async function loadProgressCloud() { try { const j = await req('GET', 'users/' + acct.uid, null, true); return j.fields && j.fields.progress ? JSON.parse(j.fields.progress.stringValue) : null; } catch (e) { if (e.status === 404) return null; throw e; } }
   // leaderboard: one public row per signed-in player, ranked by a single 'score' number
   async function submitScore(e) {
@@ -144,38 +151,21 @@ const Cloud = (() => {
     if (!r.ok) throw new Error((j && j[0] && j[0].error && j[0].error.message) || (j.error && j.error.message) || ('Server error ' + r.status));
     const x = (j || []).find(q => q.result); return x ? +x.result.aggregateFields.n.integerValue : 0;
   }
-  // ---- delete the account and everything stored with it (App Store rule 5.1.1(v)) ----
-  // Firebase only deletes an account shortly after its owner signed in, so the game asks to sign in again first
-  // when the last sign-in is older than a few minutes (needsReauth). Levels already published by short code stay
-  // public, without the account behind them.
-  const needsReauth = () => !acct || !acct.at || Date.now() - acct.at > 4 * 60 * 1000;
-  async function deleteAccount(periods) {
-    if (!acct) throw new Error('Not signed in.');
-    const uid = acct.uid, del = path => req('DELETE', path, null, true).catch(e => { if (e.status !== 404) throw e; });
-    let page = '';
-    do {
-      let j; try { j = await req('GET', 'users/' + uid + '/levels?pageSize=300' + (page ? '&pageToken=' + encodeURIComponent(page) : ''), null, true); } catch (e) { if (e.status === 404) break; throw e; }
-      for (const d of j.documents || []) await del(d.name.split('/documents/')[1]);
-      page = j.nextPageToken || '';
-    } while (page);
-    await del('users/' + uid);
-    await del('leaderboard/' + uid);
-    for (const [kind, id] of periods || []) await del(kind + '/' + id + '/scores/' + uid);
-    const r = await fetch(AUTH + 'delete?key=' + CLOUD_CONFIG.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: await token() }) });
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({})); const m = (j.error && j.error.message) || String(r.status);
-      if (/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(m)) { acct.at = 0; save(); throw new Error('REAUTH'); }
-      if (!/USER_NOT_FOUND/.test(m)) throw new Error('Could not delete the account (' + m + ').');
-    }
-    acct = null; save();
-  }
   // published levels: anyone can read them by short code
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const shortCode = () => 'VW-' + Array.from({ length: 6 }, () => ABC[(Math.random() * ABC.length) | 0]).join('');
+  // community: names are shown to everyone, so keep them short and clean
+  const BAD = /(fuck|shit|bitch|cunt|dick|cock|porn|sex|nigg|fag|rape|slut|whore|bastard|asshole|nazi|chut|madarc|bhench|behench|lund|gandu|randi|bsdk|mc |bc )/i;
+  const cleanName = (n, fb) => { n = String(n || '').replace(/[^\p{L}\p{N} '!?.&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 28); return !n || BAD.test(' ' + n + ' ') ? fb : n; };
   async function publish(l, code) {
     for (let k = 0; k < 4; k++) {
       const sc = shortCode();
-      try { await req('POST', 'levels?documentId=' + sc, { fields: { code: S(code), name: S(l.name), author: S(acct.name), uid: S(acct.uid), created: S(new Date().toISOString()) } }, true); return sc; }
+      try {
+        await req('POST', 'levels?documentId=' + sc, { fields: {
+          code: S(code), name: S(cleanName(l.name, 'Player level')), author: S(cleanName(acct.name, 'Player')), uid: S(acct.uid), created: S(new Date().toISOString()),
+          w: I(l.w), h: I(l.h), parts: I((l.sol || []).length), plays: I(0), pub: { booleanValue: true } } }, true);
+        return sc;
+      }
       catch (e) { if (e.status !== 409) throw e; }
     }
     throw new Error('Could not create a short code, try again.');
@@ -185,9 +175,31 @@ const Cloud = (() => {
     const j = await req('GET', 'levels/' + encodeURIComponent(id), null, false);
     return j.fields.code.stringValue;
   }
+  // community list: newest or most played published levels (hidden ones are removed by you in the console: set hidden = true)
+  async function listCommunity(order, n) {
+    const url = DB().replace(/\/$/, '') + ':runQuery';
+    const body = { structuredQuery: { from: [{ collectionId: 'levels' }], orderBy: [{ field: { fieldPath: order === 'plays' ? 'plays' : 'created' }, direction: 'DESCENDING' }], limit: n || 40 } };
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => []);
+    if (!r.ok) { const m = (j && j[0] && j[0].error && j[0].error.message) || (j.error && j.error.message) || ('Server error ' + r.status); throw new Error(m); }
+    const num = f => f ? +(f.integerValue || f.doubleValue || 0) : 0, str = f => f ? f.stringValue || '' : '';
+    return (j || []).filter(x => x.document).map(x => { const f = x.document.fields || {}; return { id: x.document.name.split('/').pop(), name: cleanName(str(f.name), 'Player level'), author: cleanName(str(f.author), 'Player'), uid: str(f.uid), created: str(f.created), w: num(f.w), h: num(f.h), parts: num(f.parts), plays: num(f.plays), hidden: !!(f.hidden && f.hidden.booleanValue), code: str(f.code) }; })
+      .filter(l => !l.hidden && l.code);
+  }
+  // +1 play (counted once per device per level by the app)
+  async function countPlay(id) {
+    const url = DB().replace(/\/$/, '') + ':commit';
+    const doc = 'projects/' + CLOUD_CONFIG.projectId + '/databases/(default)/documents/levels/' + id;
+    await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ transform: { document: doc, fieldTransforms: [{ fieldPath: 'plays', increment: { integerValue: '1' } }] } }] }) }).catch(() => { });
+  }
+  // a player flags a community level; you review reports/ in the Firebase console and set hidden = true on the level
+  async function reportLevel(id, reason, by) {
+    await req('POST', 'reports', { fields: { level: S(id), reason: S(String(reason).slice(0, 40)), by: S(String(by || '').slice(0, 40)), created: S(new Date().toISOString()) } }, false);
+  }
   return {
+    listCommunity, countPlay, reportLevel, cleanName,
     enabled: on, user: () => acct, signIn: (e, p) => auth('in', e, p), signUp: (e, p, n) => auth('up', e, p, n), signInIdp, config: CLOUD_CONFIG,
-    signOut: () => { acct = null; save(); }, deleteAccount, needsReauth, saveMyLevel, myLevels, saveProgressCloud, loadProgressCloud, publish, fetchShort, submitScore, topScores, submitPeriod, topPeriod, getDaily, listPacks, reportPlayer, countPlayers,
+    signOut: () => { acct = null; save(); }, saveMyLevel, myLevels, saveProgressCloud, loadProgressCloud, getPerks, publish, fetchShort, submitScore, topScores, submitPeriod, topPeriod, getDaily, listPacks, reportPlayer, countPlayers,
     isShort: s => /^\s*VW-?[A-Z0-9]{6}\s*$/i.test(s),
   };
 })();

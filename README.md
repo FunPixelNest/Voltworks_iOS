@@ -1,66 +1,63 @@
-# Circuit Forge — iOS project (Capacitor)
+# Circuit Forge — Skillz app for iPhone and iPad (branch `skillz`)
 
-The iPhone and iPad version of Circuit Forge. It is the same game as the Android app
-([Voltworks_Android](https://github.com/FunPixelNest/Voltworks_Android)): the game itself is web code in `game-src/`,
-wrapped in a native iOS app by Capacitor. Ads (AdMob), in-app purchases (StoreKit), Sign in with Apple,
-haptics and the Firebase cloud saves all work on iOS.
+This branch is the **Skillz-only** version of Circuit Forge: the same game as the Google Play build (1.0.11),
+but the app has only:
 
-## Run it on an iPhone
-Needs a Mac with **Xcode 16 or newer** and an Apple Developer account.
-1. Clone this repo, then open `ios/App/App.xcodeproj` in Xcode. The first time, Xcode downloads the iOS libraries
-   through Swift Package Manager (Capacitor, Google Mobile Ads and the plugins); wait for it to finish.
-2. Select the **App** target → **Signing & Capabilities** → pick your team. Keep **Automatically manage signing** on.
-   The bundle id is `com.funpixelnest.circuitforge` (same as the Android package name).
-3. Still in **Signing & Capabilities**, check that **Sign in with Apple** is listed, and add **In-App Purchase** with **+ Capability**.
-4. Pick your iPhone (or a simulator) at the top and press **Run ▶**.
+1. **A short tutorial** the first time (levels 1–3 with the walkthrough and the helping hand).
+2. **Skillz tournaments**: every match is 3 puzzles everyone gets in the same order: **Hard → Very hard → Expert**,
+   5 minutes for the whole match, no hints.
 
-You do not need Node.js to build: the plugin code Xcode needs is committed under `node_modules/`, and the built
-game is already in `ios/App/App/public`.
+There is no level list, no daily challenges, no editor, no shop, no ads and no sign-in. Skillz handles accounts,
+entry fees, prizes and leaderboards. The App Store app on `main` is unchanged.
 
-## Update the game code
-The game source is in `game-src/` (engine.js = rules, levels.js = levels + hints, paint.js = drawing, app.js =
-screens and effects, money.js = ads and purchases, cloud.js = accounts, template.html = layout/CSS).
-After changing it:
+| | |
+|---|---|
+| Bundle ID | `com.funpixelnest.circuitforge.skillz.ios` |
+| Display name | Circuit Forge |
+| Version | 1.0.11 (build 1) |
+| Match rules | `SKILLZ_CONFIG` in `game-src/skillz.js` |
+
+Score = 1000 per solved puzzle + 10 per second left (only when all 3 are solved) − 50 for each power-on that
+didn't solve the puzzle. Leaving a match early submits the score so far.
+
+## Build it in Xcode (first time)
+
+Needs a Mac with Xcode 16+, CocoaPods (`brew install cocoapods`) and the Skillz SDK download.
+
+1. `git checkout skillz`
+2. **Skillz Game ID:** in `ios/App/App/Info.plist` set `SkillzGameId` to the Game ID from developers.skillz.com.
+   Keep `SkillzProduction` = NO (Sandbox) until Skillz approves the game.
+3. **Skillz SDK:** `cd ios/App && pod install`. From now on open **`App.xcworkspace`**, not App.xcodeproj.
+4. **GeoComply** (from the Skillz SDK download, Developer Console › Downloads): in the App target › General ›
+   *Frameworks, Libraries, and Embedded Content* › **+** › Add Other › Add Files, pick the `GeocomplySDKs` folder.
+   Set `GeoComplySDK.xcframework`, `GeoComplySDK280.xcframework` and `GCSDKDomain.xcframework` to **Embed & Sign**.
+5. **Signing & Capabilities:** pick the FunPixelNest team. Register the bundle ID in the Apple Developer portal
+   if Xcode asks.
+6. Run on an iPhone. The **Skillz postprocess** build phase (already added, last in Build Phases) runs Skillz's
+   `postprocess.sh`, which adds the Info.plist keys, URL schemes and entitlements Skillz needs.
+
+Already set in the project: the `Skillz postprocess` run script, `ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES`,
+`ENABLE_USER_SCRIPT_SANDBOXING = NO`, the location permission text, and `SkillzBridgePlugin.swift`.
+
+### If Xcode flags a Skillz call
+`ios/App/App/SkillzBridgePlugin.swift` calls the Skillz SDK with names from Skillz's docs; they haven't been
+compiled yet. If Xcode suggests a different label (for example on `initWithGameId`, `submitScore`,
+`returnToSkillz`, `notifyPlayerAbort` or `matchInfo.isCash`), accept its fix-it or send me the error.
+
+## Test a match
+1. Launch: the tutorial starts. Finish the 3 levels and Skillz opens.
+2. Join a Sandbox tournament. The match shows **CASH · 4:59 · 0 pts** at the top and the puzzle's difficulty.
+3. Solve or leave the match: the score goes to Skillz and you're back in the Skillz screens.
+4. Home (after closing Skillz) has **Play** (opens Skillz) and **How to play** (replays the tutorial).
+
+## Update the game
+The game is `game-src/` (same files as the Android repo). After a change:
 ```
-python3 game-src/build_app.py   # builds the game into www/ and copies it into ios/App/App/public
+python3 game-src/build_app.py     # builds the Skillz app into www/ and ios/App/App/public
 ```
-`game-src/voltworks.html` (made by the build) runs directly in a desktop browser for quick testing.
-Tests: `cd game-src/tests && node test.js` checks every level is solvable.
+Browser test with a fake Skillz: `CF_SKILLZ_ONLY=1 python3 game-src/build.py && node game-src/tests/skillzapp.js`
 
-If you add or update a Capacitor plugin: `npm install`, then `npx cap sync ios`.
-
-Keep the two repos in step: game changes made here should also go into the Android repo, and the other way round.
-
-## What is different from the Android app
-- **Sign in with Apple** on the title screen instead of Google (Apple requires it next to other sign-in options). Email sign-in works on both.
-- **Delete account** on the account screen (App Store rule 5.1.1(v)). It deletes the Firebase account, cloud saves,
-  private levels and leaderboard rows. Publish the updated `firestore.rules` (see below) so leaderboard rows can be deleted.
-- The App Tracking Transparency prompt appears before ads load (wording in `Info.plist` › `NSUserTrackingUsageDescription`).
-- Full screen with the home bar auto-hidden, swipes at the top and bottom edges go to the game first, and the screen stays awake.
-- Portrait only, iPhone and iPad.
-- `ios/App/App/PrivacyInfo.xcprivacy`: the app privacy manifest Apple requires.
-
-## Before you submit to the App Store
-1. **App Store Connect** › **Apps** › **+** › New App: platform iOS, bundle id `com.funpixelnest.circuitforge`, name "Circuit Forge".
-2. **AdMob**: the iOS app and its Banner, Interstitial and Rewarded units are created and their IDs are in
-   `Info.plist` and `game-src/money.js` (listed in STORE_SETUP.md). Once the app is live, link it to its App Store
-   listing in AdMob (App settings › App store details › Add) so AdMob approves it for ads.
-   - Optionally paste Google's full SKAdNetwork list (AdMob iOS quick-start page) into `Info.plist` › `SKAdNetworkItems`. Google's own ID is already there.
-3. **In-app purchases**: create the 7 products from [STORE_SETUP.md](STORE_SETUP.md) (4 consumable hint packs, 3 non-consumable).
-   Product IDs must match exactly. Each needs a display name, description and a review screenshot (the Shop screen works).
-4. **Sign in with Apple through Firebase**: Firebase console › Authentication › Sign-in method › **Apple** › Enable.
-   For the native iOS app, the bundle id is the only thing Firebase needs; leave the Services ID fields empty unless you also sign in with Apple on the web.
-5. **Firestore rules**: Firebase console › Firestore › Rules, paste `firestore.rules` from this repo and **Publish**.
-   This adds the delete permission the Delete account button needs; Android keeps working unchanged.
-6. **App Privacy** (App Store Connect): Device ID and Advertising Data used for third-party advertising and tracking;
-   Product Interaction for analytics; Purchase History for app functionality; Email, Name and Gameplay Content
-   (only with an account) linked to the user for app functionality. This matches `PrivacyInfo.xcprivacy`.
-7. **Screenshots**: 6.9" iPhone (1320 × 2868) and 13" iPad (2064 × 2752) are the required sizes. The Play Store shots in `store/` are not the right size.
-8. **Age rating**: answer the questionnaire; with ads and no mature content it comes out at 4+.
-9. In Xcode: set the build number (**General** › **Build**) higher for every upload, then **Product › Archive › Distribute App › App Store Connect**.
-10. Test purchases first with a **Sandbox** tester (Users and Access › Sandbox) through TestFlight.
-
-## Online accounts, ads and level packs
-- Firebase setup, accounts and cloud saves: as in the Android project (the config is in `game-src/cloud.js`; both apps share the same Firebase project).
-- Ads, purchases and Remote Config switches: [STORE_SETUP.md](STORE_SETUP.md).
-- Online level packs and player stats: [LEVELS_AND_STATS.md](LEVELS_AND_STATS.md). Daily challenges: [DAILY_CHALLENGES.md](DAILY_CHALLENGES.md).
+## App Store
+The Skillz app is a separate App Store app from Circuit Forge: Power Puzzle. In App Store Connect create a new
+app with bundle ID `com.funpixelnest.circuitforge.skillz.ios`. Skillz reviews the game (fairness, abort rate,
+crashes) before switching on cash play; set `SkillzProduction` = YES only after their approval.

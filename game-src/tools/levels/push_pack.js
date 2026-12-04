@@ -1,12 +1,13 @@
-// Publish a pack of extra levels (101-1000) without an app update.
+// Publish a pack of extra levels without an app update. App 1.0.5+ has 400 built-in levels, so its first pack starts at 401
+// (a pack starting at 201 only reaches players on 1.0.2-1.0.4, which have 200 built in).
 //
-//   node push_pack.js --start 101 --title "Night Shift" --sub "25 new machines puzzles" VW-AAAAAA VW-BBBBBB ...
-//   node push_pack.js --start 101 --title "Night Shift" --gen ../daily_0.json        (levels straight from the generator)
+//   node push_pack.js --start 201 --title "Night Shift" --sub "25 new machines puzzles" VW-AAAAAA VW-BBBBBB ...
+//   node push_pack.js --start 201 --title "Night Shift" --gen ../daily_0.json        (levels straight from the generator)
 //
 // Setup once: npm install firebase-admin, and save a service-account key as ../daily/service-account.json
 // (Firebase console > Project settings > Service accounts > Generate new private key). Never commit it.
 //
-// Rules the game follows: a pack's first level must come right after the last one players have (101 first,
+// Rules the game follows: a pack's first level must come right after the last one players have (201 first,
 // then 126 if that pack had 25 levels, ...). Every level is checked here: it must decode and its recorded
 // solution must win in the real engine. Packs show up in the game within 6 hours (or on next launch after that).
 const path = require('path'), fs = require('fs');
@@ -14,7 +15,7 @@ const admin = require('firebase-admin');
 const E = require(path.join(__dirname, '../../engine.js'));
 const a = process.argv.slice(2); let start = 0, title = '', sub = '', gen = null; const codes = [];
 for (let i = 0; i < a.length; i++) { if (a[i] === '--start') start = +a[++i]; else if (a[i] === '--title') title = a[++i]; else if (a[i] === '--sub') sub = a[++i]; else if (a[i] === '--gen') gen = a[++i]; else codes.push(a[i]); }
-if (!(start > 100 && start <= 1000)) { console.error('--start must be a level number between 101 and 1000'); process.exit(1); }
+if (!(start > 200 && start <= 1000)) { console.error("--start must be a level number between 201 and 1000 (1-200 are built into the app)"); process.exit(1); }
 const enc = L => 'VW1.' + Buffer.from(JSON.stringify({ v: 1, n: L.name, h: L.hint || '', w: L.w, H: L.h, m: L.map, f: L.fixed || [], i: L.inv, s: L.sol, ok: true }), 'utf8').toString('base64');
 const exactTray = sol => { const inv = {}; for (const s of sol) inv[s[0]] = (inv[s[0]] || 0) + 1; return inv; };
 if (gen) { const j = JSON.parse(fs.readFileSync(gen)); for (const k of Object.keys(j).sort((x, y) => x - y)) { const L = j[k].L || j[k]; L.inv = exactTray(L.sol); codes.push(enc(L)); } }

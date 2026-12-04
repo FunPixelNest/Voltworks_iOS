@@ -66,20 +66,15 @@
 	<true/>
 	<key>UIRequiresFullScreen</key>
 	<true/>
-	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-5089346574611451~6123839960</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>This lets us show you ads that are more relevant. Ads keep Circuit Forge free.</string>
-	<key>SKAdNetworkItems</key>
-	<array>
-		<dict>
-			<key>SKAdNetworkIdentifier</key>
-			<string>cstr6suwn9.skadnetwork</string>
-		</dict>
-	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIStatusBarStyle</key>
 	<string>UIStatusBarStyleLightContent</string>
+	<key>SkillzGameId</key>
+	<string></string>
+	<key>SkillzProduction</key>
+	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Skillz uses your location to check that cash tournaments are legal where you are.</string>
 </dict>
 </plist>

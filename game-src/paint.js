@@ -1,6 +1,6 @@
 // ===== VOLTWORKS procedural art (all components drawn in unit space: cell = -0.5..0.5) =====
 const TAU = Math.PI * 2;
-const COL = { power: '#46e8ff', volt: '#ffd84a', light: '#ffcf5a', laser: '#ff3358', water: '#3fa9ff', steam: '#eaf3ff', fire: '#ff8a2a', music: '#ff6bd6', wifi: '#5dffa8', tp: '#b46bff', copper: '#c27d45', brass: '#ffb547' };
+const COL = { power: '#46e8ff', volt: '#ffd84a', light: '#ffcf5a', laser: '#ff3358', water: '#3fa9ff', steam: '#eaf3ff', fire: '#ff8a2a', music: '#ff6bd6', wifi: '#5dffa8', tp: '#ff4fd8', tpIn: '#3ee8ff', copper: '#c27d45', brass: '#ffb547' };
 
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
 function rr(c, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
@@ -497,7 +497,7 @@ const PAINT = {
     chev(c, 0, -0.44, 0.04, 'rgba(0,0,0,0)');
   },
   tpsend(c, o, T) { PAINT._tp(c, o, T, '#ff7ad9', true); },
-  tprecv(c, o, T) { PAINT._tp(c, o, T, '#8f7bff', false); },
+  tprecv(c, o, T) { PAINT._tp(c, o, T, '#3ee8ff', false); },
   _tp(c, o, T, col, send) {
     const on = o.powered;
     steel(c, -0.42, 0.12, 0.84, 0.28, 0.08);
