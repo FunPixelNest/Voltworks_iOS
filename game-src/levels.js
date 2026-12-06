@@ -607,6 +607,7 @@ function padLevel(L) {
     L.map = Array(top).fill(empty).concat(L.map, Array(bot).fill(empty)); L.h = H;
     const sh = a => a && a.map(o => { const q = o.slice(); q[2] += top; return q; });
     L.sol = sh(L.sol); if (L.fixed) L.fixed = sh(L.fixed);
+    if (L.nb) L.nb = L.nb.map(([x, y]) => [x, y + top]);
     const fix = t => typeof t === 'string' ? t.replace(/\brow (\d+)/g, (m, n) => 'row ' + (+n + top)) : t;
     for (const k of ['hint', 'nudge', 'trick', 'intro']) L[k] = fix(L[k]);
     if (L.steps) L.steps = L.steps.map(fix);
@@ -614,5 +615,8 @@ function padLevel(L) {
   }
   return L;
 }
+// HAND_NB: squares kept free (wire stays) so each part of levels 1-25 has one right square (uniqall.js + handnb.js)
+const HAND_NB = {"2":[[1,7]],"3":[[5,7]],"5":[[0,4],[0,6]],"6":[[5,6],[5,7]],"8":[[1,3],[2,3]],"10":[[2,6],[4,6]],"18":[[0,3]],"20":[[0,7]],"22":[[1,2],[2,2],[5,2],[6,2]],"24":[[5,8],[6,8],[1,7],[2,7]]};
+Object.keys(HAND_NB).forEach(i => { LEVELS[i].nb = HAND_NB[i]; });
 LEVELS.forEach(padLevel);
 if (typeof module !== 'undefined') module.exports = { LEVELS, padLevel };

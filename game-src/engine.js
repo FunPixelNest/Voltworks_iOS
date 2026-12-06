@@ -15,7 +15,7 @@ const TYPES = {
   pushbot:    { name: 'Push Bot', rot: 'lr', bot: true, desc: 'Once powered, drives forward and pushes one object ahead of it.' },
   pullbot:    { name: 'Puller Bot', rot: 'lr', bot: true, desc: 'Once powered, drives forward, grabs the first object it meets and pulls it back.' },
   helibot:    { name: 'Heli Bot', bot: true, desc: 'Once powered, flies down, grabs the first object below and lifts it up. It only ever lifts things up.' },
-  carrierbot: { name: 'Carrier Bot', rot: 'lr', bot: true, desc: 'Once powered, drives forward carrying the object sitting on top of it.' },
+  carrierbot: { name: 'Carrier Bot', rot: 'lr', bot: true, desc: 'Once powered, drives forward carrying the object sitting on top of it. If that is a Charger Fan, Charger Flashlight or Battery Pack on a powered wire, it waits until it is fully charged.' },
   soundbot:   { name: 'Sound Bot', bot: true, desc: 'Woken up by music. Drives down and pushes an object down.' },
   spybot:     { name: 'Spy Bot', desc: 'Powered: scans the 3×3 area around it and transforms into the first bot it finds.' },
   laser:      { name: 'Laser Device', rot: '4', desc: 'Powered: fires a laser beam in one direction. Tap to turn.' },
@@ -29,7 +29,7 @@ const TYPES = {
   balldrop:   { name: 'Ball Dropper', desc: 'Powered: drops a heavy metal ball that smashes everything below it.' },
   cannon:     { name: 'Cannon', rot: 'lr', desc: 'Powered, or next to a hot heater: fires once and clears its whole row. Tap to flip.' },
   drill:      { name: 'Drill Machine', rot: '4', desc: 'Powered: demolishes the object in front of it. Tap to turn.' },
-  rotator:    { name: 'Rotating Tool', desc: 'Powered: flips the objects directly above and below it.' },
+  rotator:    { name: 'Rotating Tool', desc: 'Powered: flips the objects directly above and below it, and anything that arrives there later.' },
   tpsend:     { name: 'Teleporter Sender', desc: 'Powered: teleports the object above it to a powered receiver.' },
   tprecv:     { name: 'Teleporter Receiver', desc: 'Powered: teleported objects appear in the (empty) cell above it.' },
   chargefan:  { name: 'Charger Fan', rot: '4', desc: 'Powered: blows air and charges up. Once charged it keeps blowing even after the power is gone (power off, or a bot moves it off the wire).' },
@@ -42,7 +42,8 @@ const CHARGE_MAX = 4;
 const WIND_UP = 7;      // ticks a machine visibly charges up before it acts (~1 s), so players can follow what happens
 const BOT_EVERY = 3;
 const FLOW_CPT = 1.32;
-const FLOW_MUL = { laser: 1.2 };   // laser beams travel 20% faster than other flows
+const FLOW_MUL = { laser: 1.2, water: 0.5, steam: 0.5 };   // lasers travel 20% faster; water and steam flow at half speed so they read as liquid and vapour
+const DRILL_TICKS = Math.ceil((WIND_UP + 1) / 2);   // the drill breaks what's in front of it twice as fast as other machines wind up
 const WIRE_CPT = 2;      // squares the electric current travels along a wire per tick   // squares a flow (wind, light, laser, water, steam) travels per tick; it only acts when it arrives    // bots move one square every 3 ticks
 const WIFI_RANGE = 3;
 
@@ -79,6 +80,7 @@ class Sim {
         else if (c === '#') this.add('block', x, y, 0, true);
       }
     });
+    (level.nb || []).forEach(([x, y]) => { if (this.inb(x, y)) this.nobuild[y * this.w + x] = 1; });   // squares kept free (wire stays) so each part has one right square
     (level.fixed || []).forEach(f => this.add(f[0], f[1], f[2], f[3], true));
     (placed || []).forEach(p => this.add(p.t, p.x, p.y, p.d, false));
     this.buildPlugs();
@@ -360,11 +362,18 @@ class Sim {
       for (const s of senders) {
         if (s.scanW >= WIND_UP && Math.max(Math.abs(s.x - r.x), Math.abs(s.y - r.y)) <= WIFI_RANGE) {
           const wr = { s, r, src: s, pts: [[s.x + 0.5, s.y + 0.25], [r.x + 0.5, r.y + 0.2]] };
-          if (travel('wifi', s, r.id, wr)) { if (!r.wl) this.events.push({ k: 'link', o: r }); r.wl = true; }
+          if (travel('wifi', s, r.id, wr)) { if (!r.wl) this.events.push({ k: 'link', o: r }); r.wl = true; if (r.wlFrom == null) r.wlFrom = s.id; }
           F.wifi.push(wr);
         }
       }
       r.signal = r.wl && senders.some(q => q.scanW >= WIND_UP);
+      // a linked receiver keeps its signal after it is carried or teleported away, so keep showing the link too:
+      // the beam follows the receiver from the sender it first linked to (or any live sender), wherever it goes
+      if (r.signal && !F.wifi.some(w => w.r === r)) {
+        const s = senders.find(q => q.id === r.wlFrom && q.scanW >= WIND_UP) || senders.find(q => q.scanW >= WIND_UP);
+        const wr = { s, r, src: s, kept: true, pts: [[s.x + 0.5, s.y + 0.25], [r.x + 0.5, r.y + 0.2]] };
+        travel('wifi', s, r.id, wr); wr.arrived = true; wr.reach = wr.len; F.wifi.push(wr);
+      }
     }
     senders.forEach(s => F.wifi.push({ s, r: null }));
     for (const k of [...this.flowAge.keys()]) if (!seen.has(k)) this.flowAge.delete(k);
@@ -426,14 +435,22 @@ class Sim {
           if (o.powered && !o.done) {
             o.drillT++; this.activity = true;
             const tgt = this.at(o.x + DX[o.d], o.y + DY[o.d]);
-            if (o.drillT >= WIND_UP + 1) {
+            if (o.drillT >= DRILL_TICKS) {
               o.done = true;
               if (tgt && !this.anchored(tgt)) this.destroy(tgt, 'drill');
             }
           }
           break;
-        case 'rotator':
-          if (o.powered && !o.prevPowered) { o.rotT = WIND_UP; ev.push({ k: 'rotstart', o }); this.activity = true; }
+        case 'rotator': {
+          // flips what is above and below it when it is switched on, and again whenever a new object arrives there while it is on
+          // (for example one a Carrier Bot brings or a teleporter drops)
+          const occ = [this.at(o.x, o.y - 1), this.at(o.x, o.y + 1)].map(q => q ? q.id : 0).join(',');
+          if (o.powered && !o.prevPowered) { o.rotT = WIND_UP; o.rotSeen = occ; ev.push({ k: 'rotstart', o }); this.activity = true; }
+          else if (o.powered && o.rotSeen != null && occ !== o.rotSeen) {
+            const before = o.rotSeen.split(','), now = occ.split(',');
+            o.rotSeen = occ;
+            if (now.some((v, k) => v !== '0' && v !== before[k]) && !(o.rotT > 0)) { o.rotT = WIND_UP; ev.push({ k: 'rotstart', o }); this.activity = true; }
+          }
           if (o.rotT > 0) {
             o.rotT--; this.activity = true;
             if (o.rotT === 0) {
@@ -441,9 +458,11 @@ class Sim {
               ev.push({ k: 'rotate', o, flipped: [a, b].filter(Boolean) });
               if (a) this.flip(a);
               if (b) this.flip(b);
+              o.rotSeen = [a, b].map(q => q ? q.id : 0).join(',');
             }
           }
           break;
+        }
         case 'tpsend':
           if (o.powered) {
             const item = this.at(o.x, o.y - 1);
@@ -478,7 +497,7 @@ class Sim {
         p.pause = 2;   // a beat on every smash so it reads
       }
       p.x = nx; p.y = ny;
-      if (p.kind === 'ball' && (p.n = (p.n || 0) + 1) < 3) p.pause = Math.max(p.pause, 1);   // falls slowly at first, then speeds up
+      // (the ball falls at a steady one square per tick; the renderer eases it in, so no stop-start pauses here)
     }
     if (this.proj.some(p => p.gone)) this.activity = true;
     this.proj = this.proj.filter(p => !p.gone);
@@ -486,12 +505,15 @@ class Sim {
     if (this.t % BOT_EVERY === 0) {
       for (const o of this.objs.slice()) {
         if (o.dead || !o.latched || !BOT_TYPES.includes(o.t) || o.mode === 'stop') continue;
+        if (o.t === 'carrierbot' && this.charging(this.at(o.x, o.y - 1))) { this.activity = true; continue; }   // waits until the part on top is fully charged
         this.botStep(o);
       }
     }
   }
 
   movable(o) { return o && !this.anchored(o); }
+  // a Charger Fan, Charger Flashlight or Battery Pack that has power and is not full yet
+  charging(o) { return !!o && o.powered && ((o.t === 'battery' && !o.charged) || ((o.t === 'chargefan' || o.t === 'chargelight') && o.charge < CHARGE_MAX)); }
 
   botStep(o) {
     const ev = this.events;
@@ -502,6 +524,7 @@ class Sim {
       if (!h) { this.move(o, nx, ny); return; }
       if (h.t === 'spring') { if (springBack(h, d)) { o.d = (d + 2) % 4; ev.push({ k: 'bounce', o, s: h }); this.activity = true; } return; }
       if (this.movable(h)) {
+        if (this.charging(h)) { this.activity = true; return; }   // waits until a charging part in front of it is full
         const bx = nx + DX[d], by = ny + DY[d];
         if (this.inb(bx, by) && !this.at(bx, by)) { this.move(h, bx, by); this.move(o, nx, ny); }
       }
@@ -520,6 +543,7 @@ class Sim {
       if (o.mode === 'pull') {
         const g = this.objs.find(q => q.id === o.grab);
         if (!g) { o.mode = 'stop'; return; }
+        if (this.charging(g)) { this.activity = true; return; }   // waits until the charging part it holds is full
         const bx = o.x - DX[d], by = o.y - DY[d];
         if (!this.inb(bx, by) || this.at(bx, by)) { o.mode = 'stop'; ev.push({ k: 'release', o }); return; }
         const ox = o.x, oy = o.y;

@@ -32,8 +32,11 @@ const { chromium } = require('playwright');
   await p.screenshot({ path: 'shots/s_buy.png' });
   await p.evaluate(() => [...document.querySelectorAll('.mSheet [data-a="1"]')].pop().click()); await p.waitForTimeout(300);
   log('after buying 15', await p.textContent('#shopHints'));
-  await p.evaluate(() => document.querySelector('.sBuy[data-k="noads"]').click()); await p.waitForTimeout(200);
-  await p.evaluate(() => [...document.querySelectorAll('.mSheet [data-a="1"]')].pop().click()); await p.waitForTimeout(200);
+  // Remove Ads is only offered while ads are switched on (Remote Config); skip it when the shop does not show it
+  if (await p.evaluate(() => !!document.querySelector('.sBuy[data-k="noads"]'))) {
+    await p.evaluate(() => document.querySelector('.sBuy[data-k="noads"]').click()); await p.waitForTimeout(200);
+    await p.evaluate(() => [...document.querySelectorAll('.mSheet [data-a="1"]')].pop().click()); await p.waitForTimeout(200);
+  }
   await p.evaluate(() => window.__VWload(8)); await p.waitForTimeout(300);
   log('banner after Remove Ads', await p.evaluate(() => document.body.classList.contains('ads')));
   // interstitial: reset ad-free, zero gap

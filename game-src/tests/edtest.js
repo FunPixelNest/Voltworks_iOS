@@ -23,7 +23,7 @@ const { chromium } = require('playwright');
   g = await geo();
   async function dragCard(t, x, y) { const cb = await p.locator(`.card[data-t=${t}]`).boundingBox(); await p.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2); await p.mouse.down(); const [tx, ty] = await CS(x, y); await p.mouse.move(tx, ty, { steps: 10 }); await p.mouse.up(); await p.waitForTimeout(150); }
   await dragCard('bulb', 3, 11); await dragCard('solar', 3, 0);
-  await p.click('#powerBtn'); await p.waitForTimeout(2600);
+  await p.evaluate(() => window.__VWpower()); await p.waitForTimeout(2600);   // the power button is hidden now: power is the Power Box on the board
   log.push('win overlay: ' + await p.isVisible('#win') + ' / ' + await p.textContent('#winRibbon'));
   await p.screenshot({ path: 'shots/ed_test.png' });
   await p.click('#winEdit'); await p.waitForTimeout(400);

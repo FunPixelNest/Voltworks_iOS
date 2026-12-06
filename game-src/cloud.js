@@ -75,6 +75,12 @@ const Cloud = (() => {
     return (j.documents || []).map(d => d.fields && d.fields.code && d.fields.code.stringValue).filter(Boolean);
   }
   async function saveProgressCloud(p) { await req('PATCH', 'users/' + acct.uid, { fields: { progress: S(JSON.stringify(p)), name: S(acct.name) } }, true); }
+  // perks you grant a player by email in Firestore: perks/{email} { unlimitedHints, allLevels, dailies: true }. Only that player can read it; nobody can write it from the app.
+  async function getPerks() {
+    if (!acct || !acct.email) return {};
+    try { const j = await req('GET', 'perks/' + encodeURIComponent(acct.email.trim().toLowerCase()), null, true); const f = j.fields || {}; const b = k => !!(f[k] && f[k].booleanValue); return { unlimitedHints: b('unlimitedHints'), allLevels: b('allLevels'), dailies: b('dailies') }; }
+    catch (e) { return e.status === 404 || e.status === 403 ? {} : null; }
+  }
   async function loadProgressCloud() { try { const j = await req('GET', 'users/' + acct.uid, null, true); return j.fields && j.fields.progress ? JSON.parse(j.fields.progress.stringValue) : null; } catch (e) { if (e.status === 404) return null; throw e; } }
   // leaderboard: one public row per signed-in player, ranked by a single 'score' number
   async function submitScore(e) {
@@ -172,10 +178,18 @@ const Cloud = (() => {
   // published levels: anyone can read them by short code
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const shortCode = () => 'VW-' + Array.from({ length: 6 }, () => ABC[(Math.random() * ABC.length) | 0]).join('');
+  // community: names are shown to everyone, so keep them short and clean
+  const BAD = /(fuck|shit|bitch|cunt|dick|cock|porn|sex|nigg|fag|rape|slut|whore|bastard|asshole|nazi|chut|madarc|bhench|behench|lund|gandu|randi|bsdk|mc |bc )/i;
+  const cleanName = (n, fb) => { n = String(n || '').replace(/[^\p{L}\p{N} '!?.&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 28); return !n || BAD.test(' ' + n + ' ') ? fb : n; };
   async function publish(l, code) {
     for (let k = 0; k < 4; k++) {
       const sc = shortCode();
-      try { await req('POST', 'levels?documentId=' + sc, { fields: { code: S(code), name: S(l.name), author: S(acct.name), uid: S(acct.uid), created: S(new Date().toISOString()) } }, true); return sc; }
+      try {
+        await req('POST', 'levels?documentId=' + sc, { fields: {
+          code: S(code), name: S(cleanName(l.name, 'Player level')), author: S(cleanName(acct.name, 'Player')), uid: S(acct.uid), created: S(new Date().toISOString()),
+          w: I(l.w), h: I(l.h), parts: I((l.sol || []).length), plays: I(0), pub: { booleanValue: true } } }, true);
+        return sc;
+      }
       catch (e) { if (e.status !== 409) throw e; }
     }
     throw new Error('Could not create a short code, try again.');
@@ -185,9 +199,31 @@ const Cloud = (() => {
     const j = await req('GET', 'levels/' + encodeURIComponent(id), null, false);
     return j.fields.code.stringValue;
   }
+  // community list: newest or most played published levels (hidden ones are removed by you in the console: set hidden = true)
+  async function listCommunity(order, n) {
+    const url = DB().replace(/\/$/, '') + ':runQuery';
+    const body = { structuredQuery: { from: [{ collectionId: 'levels' }], orderBy: [{ field: { fieldPath: order === 'plays' ? 'plays' : 'created' }, direction: 'DESCENDING' }], limit: n || 40 } };
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => []);
+    if (!r.ok) { const m = (j && j[0] && j[0].error && j[0].error.message) || (j.error && j.error.message) || ('Server error ' + r.status); throw new Error(m); }
+    const num = f => f ? +(f.integerValue || f.doubleValue || 0) : 0, str = f => f ? f.stringValue || '' : '';
+    return (j || []).filter(x => x.document).map(x => { const f = x.document.fields || {}; return { id: x.document.name.split('/').pop(), name: cleanName(str(f.name), 'Player level'), author: cleanName(str(f.author), 'Player'), uid: str(f.uid), created: str(f.created), w: num(f.w), h: num(f.h), parts: num(f.parts), plays: num(f.plays), hidden: !!(f.hidden && f.hidden.booleanValue), code: str(f.code) }; })
+      .filter(l => !l.hidden && l.code);
+  }
+  // +1 play (counted once per device per level by the app)
+  async function countPlay(id) {
+    const url = DB().replace(/\/$/, '') + ':commit';
+    const doc = 'projects/' + CLOUD_CONFIG.projectId + '/databases/(default)/documents/levels/' + id;
+    await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ transform: { document: doc, fieldTransforms: [{ fieldPath: 'plays', increment: { integerValue: '1' } }] } }] }) }).catch(() => { });
+  }
+  // a player flags a community level; you review reports/ in the Firebase console and set hidden = true on the level
+  async function reportLevel(id, reason, by) {
+    await req('POST', 'reports', { fields: { level: S(id), reason: S(String(reason).slice(0, 40)), by: S(String(by || '').slice(0, 40)), created: S(new Date().toISOString()) } }, false);
+  }
   return {
+    listCommunity, countPlay, reportLevel, cleanName,
     enabled: on, user: () => acct, signIn: (e, p) => auth('in', e, p), signUp: (e, p, n) => auth('up', e, p, n), signInIdp, config: CLOUD_CONFIG,
-    signOut: () => { acct = null; save(); }, deleteAccount, needsReauth, saveMyLevel, myLevels, saveProgressCloud, loadProgressCloud, publish, fetchShort, submitScore, topScores, submitPeriod, topPeriod, getDaily, listPacks, reportPlayer, countPlayers,
+    signOut: () => { acct = null; save(); }, deleteAccount, needsReauth, saveMyLevel, myLevels, saveProgressCloud, loadProgressCloud, getPerks, publish, fetchShort, submitScore, topScores, submitPeriod, topPeriod, getDaily, listPacks, reportPlayer, countPlayers,
     isShort: s => /^\s*VW-?[A-Z0-9]{6}\s*$/i.test(s),
   };
 })();

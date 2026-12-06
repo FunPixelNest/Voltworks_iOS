@@ -9,5 +9,6 @@ for (let n = from; n <= to; n++) {
   L.sol.forEach((s, i) => { const r = L.sol.filter((_, j) => j !== i); if (r.length ? E.verifySolution(L, r) : E.layoutWins(L, [])) probs.push(s[0] + ' not needed'); });
   let sc = null; for (let k = 0; k < 3 && !sc; k++) sc = findShortcut(L, 800);
   if (sc) probs.push('shortcut without ' + sc.removed + ' ' + JSON.stringify(sc.layout));
+  { const bp = require('./beamcheck.js').findBypass(L, 60000); if (bp && bp !== 'timeout') probs.push('laser bypass ' + JSON.stringify(bp.map(q => [q.t, q.x, q.y, q.d]))); }
   console.log(String(n).padStart(3), L.name.padEnd(20), probs.length ? 'PROBLEM: ' + probs.join('; ') : 'ok');
 }
