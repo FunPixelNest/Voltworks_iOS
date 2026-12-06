@@ -1,0 +1,99 @@
+# Builds the iOS app on a free GitHub macOS machine and uploads it to App Store Connect / TestFlight.
+# Run it: GitHub → Actions → "iOS → TestFlight" → Run workflow (or push a tag named testflight-*).
+#
+# Needs 3 repository secrets (Settings → Secrets and variables → Actions), from an App Store Connect API key
+# with the Admin role (Users and Access → Integrations → App Store Connect API → Team Keys):
+#   ASC_KEY_ID      the key's Key ID
+#   ASC_ISSUER_ID   the Issuer ID shown above the keys list
+#   ASC_KEY_P8      the whole text of the downloaded AuthKey_XXXX.p8 file
+# Signing is automatic: Xcode uses the key to create the distribution certificate and profile in the cloud.
+name: iOS → TestFlight
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['testflight-*']
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      TEAM_ID: U92B9GLUM3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        env:
+          K: ${{ secrets.ASC_KEY_ID }}
+          I: ${{ secrets.ASC_ISSUER_ID }}
+          P: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$K" ] && [ -n "$I" ] && [ -n "$P" ] || { echo "::error::Add the ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 secrets first (see the top of this file)."; exit 1; }
+
+      - name: Xcode (the runner's default release version; App Store uploads can't use a beta Xcode)
+        run: xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: npm packages (Capacitor plugins' native code)
+        run: npm ci || npm install
+
+      - name: CocoaPods (Skillz)
+        working-directory: ios/App
+        run: pod install --repo-update
+
+      - name: API key
+        env:
+          P: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s\n' "$P" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "BUILD_NUMBER=$((10 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Archive
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}" \
+            DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=$BUILD_NUMBER \
+            archive | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|profile)|ARCHIVE" || true
+          test -d "$RUNNER_TEMP/App.xcarchive" || { tail -80 "$RUNNER_TEMP/archive.log"; exit 1; }
+
+      - name: Upload to App Store Connect (TestFlight)
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}"
+          echo "Uploaded build 1.0.11 ($BUILD_NUMBER). It shows in TestFlight after Apple finishes processing (5-30 min)."
+
+      - name: Logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: ${{ runner.temp }}/*.log
+          if-no-files-found: ignore
+
+      - name: Remove key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
