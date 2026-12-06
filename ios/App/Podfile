@@ -1,0 +1,17 @@
+# Skillz SDK for the Circuit Forge Skillz app. Capacitor itself comes from Swift Package Manager (CapApp-SPM);
+# only Skillz comes from CocoaPods, as docs.skillz.com describes for native iOS apps.
+#   cd ios/App && pod install      then always open App.xcworkspace (not App.xcodeproj)
+platform :ios, '15.0'
+
+target 'App' do
+  use_frameworks!
+  pod 'Skillz'
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |t|
+    t.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    end
+  end
+end

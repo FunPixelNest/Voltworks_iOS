@@ -167,7 +167,7 @@
   }
   function editable() { return G.sim && !G.sim.everOn && !G.won; }
   function loadLevel(i) {
-    G.custom = null; G.daily = null; G.testing = false;
+    G.skillz = null; G.custom = null; G.daily = null; G.testing = false;
     startView();
     G.li = i; G.levelT0 = G.time; markDay(); G.placed = []; G.hintStep = 0; G.hintShow = null; G.hintKeep = []; G.ghosts = []; G.sel = null; G.parts = []; G.idle = 0; G.tutStep = 0;
     rebuild();
@@ -194,7 +194,7 @@
     if (!G.sim || G.won) return;
     // switching OFF before the level is solved puts every part back where you placed it straight away,
     // so you can move things immediately (no waiting for the board to settle)
-    if (G.sim.on && !G.pendingWin) { sfx('off'); haptic('medium'); rebuild(); G.sweep = 1; updatePanel(); return; }
+    if (G.sim.on && !G.pendingWin) { if (G.skillz) skillzFail(); sfx('off'); haptic('medium'); rebuild(); G.sweep = 1; updatePanel(); return; }
     G.sim.setPower(!G.sim.on);
     sfx(G.sim.on ? 'on' : 'off'); haptic('medium');
     if (G.sim.on) { G.acc = TICK; G.sel = null; }
@@ -352,6 +352,7 @@
     }
   }
   function showWin() {
+    if (G.skillz) return showSkillzWin();
     if (G.daily) return showDailyWin();
     if (G.custom) return showCustomWin();
     const used = G.hintStep;
@@ -420,6 +421,7 @@
   }
   function hint() {
     actx(); G.idle = 0;
+    if (G.skillz) { toast('No hints in cash matches: every player gets the same puzzles.'); return; }
     const lv = level();
     if (G.sim.everOn) resetBoard();
     const s = nextHintPart(lv);
@@ -1150,7 +1152,8 @@
       { title: 'Your Parts', text: 'Drag a part from here onto a wire square. Tap a placed part to turn it. Drag it off the board to put it back.', rect: () => elRect('#inv') },
       { title: 'Energy Can Jump', text: 'Light, wind, water, steam, lasers and wireless signals travel across empty squares from one machine to another. That is how you link separate wires.', rect: () => cellRect(0, 0, s.w, s.h) },
       { title: 'Power On', text: 'When your parts are placed, tap the Power Box on the board. If the core lights up and stays lit, you win.', rect: () => { const p = find('power'); return p && cellRect(p.x, p.y); } },
-      { title: 'Stuck?', text: 'Tap the bulb and a hand shows you where the next part goes. Use fewer hints to earn more stars.', rect: () => elRect('#hintBtn') },
+      SKILLZ_ONLY ? { title: 'Tournaments', text: 'In Skillz tournaments everyone gets the same 3 puzzles: Hard, Very hard and Expert. Solve them fast for a time bonus, and power on only when you are sure. There are no hints.' }
+        : { title: 'Stuck?', text: 'Tap the bulb and a hand shows you where the next part goes. Use fewer hints to earn more stars.', rect: () => elRect('#hintBtn') },
       { title: 'Move Around', text: 'Pinch to zoom, drag an empty spot to move the board, double-tap to zoom in or out. FIT shows the whole board.', next: "Let's play" },
     ];
   }
@@ -2731,7 +2734,7 @@
     showScreen('play');
     requestAnimationFrame(() => { resize(); G.sweep = 1; });
   }
-  function playCustom(l) { G.custom = Object.assign({}, l); G.daily = null; G.testing = false; startCustom(); $('#app').classList.remove('testing'); }
+  function playCustom(l) { G.skillz = null; G.custom = Object.assign({}, l); G.daily = null; G.testing = false; startCustom(); $('#app').classList.remove('testing'); }
   function showCustomWin() {
     const st = $('#winStars').children; for (let k = 0; k < 3; k++) { st[k].className = ''; void st[k].offsetWidth; st[k].className = 'on'; }
     $('#winRibbon').textContent = G.testing ? 'LEVEL TESTED' : 'CIRCUIT COMPLETE';
@@ -2939,14 +2942,14 @@
   $('#playBtn').addEventListener('click', () => { actx(); sfx('pick'); const next = LEVELS.findIndex((_, i) => progress.done[i] == null); loadLevel(next < 0 ? LEVELS.length - 1 : next); });
   $('#levelsBtn').addEventListener('click', () => { actx(); sfx('pick'); showScreen(G.daily ? 'daily' : 'levels'); });
   $('#editorBtn').addEventListener('click', () => { actx(); sfx('pick'); openEditor(null); });
-  $('#menuBtn').addEventListener('click', () => { sfx('pick'); if (G.testing) { backToEditor(); return; } showScreen(G.daily ? 'daily' : 'levels'); });
+  $('#menuBtn').addEventListener('click', () => { sfx('pick'); if (G.skillz) { skillzQuit(); return; } if (SKILLZ_ONLY) { showScreen('title'); return; } if (G.testing) { backToEditor(); return; } showScreen(G.daily ? 'daily' : 'levels'); });
   $('#lvBack').addEventListener('click', () => { sfx('pick'); if (G.lastGame === 'edit' && ED.data) { backToEditor(); return; } if (G.sim) showScreen('play'); else showScreen('title'); });
   $('#powerBtn').addEventListener('click', togglePower);
   window.__VWpower = togglePower; window.__VWrebuild = () => rebuild(); window.__VWperf = PERF; window.__VWsync = q => cloudSync(q); window.__VWprogress = () => progress; window.__VWhint = () => { const s = nextHintPart(level()); return { s, keep: (G.hintKeep || []).length }; };
-  $('#resetBtn').addEventListener('click', () => { actx(); resetBoard(); });
+  $('#resetBtn').addEventListener('click', () => { actx(); if (G.skillz && G.sim && G.sim.on && !G.won) skillzFail(); resetBoard(); });
   $('#clearBtn').addEventListener('click', () => { actx(); if (!editable()) resetBoard(); G.placed = []; rebuild(); sfx('remove'); toast('All parts returned to the tray.'); });
   $('#hintBtn').addEventListener('click', hint);
-  $('#winNext').addEventListener('click', async () => { sfx('pick'); if (G.daily) { $('#win').hidden = true; await MONEY.afterWin(999); const left = DAILY.set ? DAILY.set.findIndex((_, q) => !dRec(DAILY.date, q)) : -1; if (left >= 0 && DAILY.date === utcDate()) playDaily(left); else showScreen('daily'); return; } if (G.custom) { $('#win').hidden = true; showScreen('levels'); return; } const done = G.li; await MONEY.afterWin(done); loadLevel(Math.min(LEVELS.length - 1, done + 1)); });
+  $('#winNext').addEventListener('click', async () => { sfx('pick'); if (SKILLZ_ONLY && !G.skillz) { $('#win').hidden = true; if (G.li < SK_TUT_LEVELS - 1) loadLevel(G.li + 1); else finishSkTutorial(); return; } if (G.daily) { $('#win').hidden = true; await MONEY.afterWin(999); const left = DAILY.set ? DAILY.set.findIndex((_, q) => !dRec(DAILY.date, q)) : -1; if (left >= 0 && DAILY.date === utcDate()) playDaily(left); else showScreen('daily'); return; } if (G.custom) { $('#win').hidden = true; showScreen('levels'); return; } const done = G.li; await MONEY.afterWin(done); loadLevel(Math.min(LEVELS.length - 1, done + 1)); });
   $('#winReplay').addEventListener('click', () => { sfx('pick'); G.levelT0 = G.time; resetBoard(); });
   $('#winLevels').addEventListener('click', () => { sfx('pick'); $('#win').hidden = true; showScreen(G.daily ? 'daily' : 'levels'); });
   const muteBtn = $('#muteBtn');
@@ -2959,7 +2962,9 @@
   try {
     const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
     if (App) App.addListener('backButton', () => {
-      if (!$('#hintPop').hidden) { $('#hintPop').hidden = true; }
+      if (G.screen === 'play' && G.skillz) { skillzQuit(); }
+      else if (SKILLZ_ONLY) { if (G.screen === 'title') App.exitApp(); else { $('#win').hidden = true; showScreen('title'); } }
+      else if (!$('#hintPop').hidden) { $('#hintPop').hidden = true; }
       else if (!$('#win').hidden) { $('#win').hidden = true; showScreen('levels'); }
       else if (G.screen === 'shop') $('#shopBack').click();
       else if (G.screen === 'daily') showScreen('title');
@@ -2970,6 +2975,102 @@
       else App.exitApp();
     });
   } catch (e) { }
+  // =====================================================================
+  // SKILLZ CASH MATCH (see skillz.js)
+  // 3 puzzles picked from the daily pool with the match seed, so every player in the match gets the same
+  // puzzles. 3-minute limit. Score = 1000 per solved puzzle + 10 per second left if all 3 are solved,
+  // minus 50 for each power-on that didn't solve the puzzle. No hints, ads or bought items during a match.
+  // =====================================================================
+  function startSkillzMatch(info) {
+    const C = SKILLZ.config;
+    $('#win').hidden = true; $('#hintPop').hidden = true;
+    G.skillz = { info, list: SKILLZ.pickPuzzles(info.seed, DAILY_POOL), k: 0, solved: 0, fails: 0, t0: Date.now(), done: false };
+    G.skillz.list.forEach(padLevel);
+    $('#app').classList.add('skillz');
+    clearInterval(G.skillzTimer); G.skillzTimer = setInterval(skillzTick, 250);
+    skillzLoad(0);
+    const order = G.skillz.list.map(l => (C.tierNames || {})[l.tier] || '').filter(Boolean).join(', ');
+    const mins = C.timeLimit % 60 ? Math.floor(C.timeLimit / 60) + ':' + String(C.timeLimit % 60).padStart(2, '0') : String(C.timeLimit / 60);
+    toast('Solve ' + C.puzzles + (C.puzzles === 1 ? ' puzzle' : ' puzzles') + ' in ' + mins + ' minutes' + (order ? ': ' + order : '') + '. Every failed power-on costs ' + C.perFail + ' points.');
+  }
+  function skillzLeft() { return G.skillz ? Math.max(0, SKILLZ.config.timeLimit - (Date.now() - G.skillz.t0) / 1000) : 0; }
+  function skillzScore() { const z = G.skillz; return z ? SKILLZ.score(z.solved, z.fails, skillzLeft()) : 0; }
+  function skillzLoad(k) {
+    const z = G.skillz, l = z.list[k];
+    z.k = k; G.custom = JSON.parse(JSON.stringify(l)); G.daily = null; G.testing = false; G.levelT0 = G.time;
+    startCustom();
+    $('#app').classList.remove('testing');
+    $('#lvlNum').textContent = (k + 1) + '/' + z.list.length;
+    const tierName = (SKILLZ.config.tierNames || {})[l.tier] || '';
+    setTip(null, (z.info.isCash === false ? 'MATCH' : 'CASH MATCH') + (tierName ? ' · ' + tierName.toUpperCase() : ''), l.name, 'Puzzle ' + (k + 1) + ' of ' + z.list.length + (tierName ? ' (' + tierName + ')' : '') + '. No hints in tournaments.');
+    refreshBanner(); skillzTick();
+  }
+  function skillzTick() {
+    const z = G.skillz; if (!z || z.done) { clearInterval(G.skillzTimer); return; }
+    const left = skillzLeft(), m = Math.floor(left / 60), sec = Math.floor(left % 60);
+    const k = $('.lvK'); if (k) k.textContent = (z.info.isCash === false ? 'MATCH' : 'CASH') + ' · ' + m + ':' + String(sec).padStart(2, '0') + ' · ' + skillzScore() + ' pts';
+    if (left <= 0) skillzEnd('time');
+  }
+  function skillzFail() { const z = G.skillz; if (!z || z.done) return; z.fails++; SKILLZ.updateScore(skillzScore()); }
+  function showSkillzWin() {
+    const z = G.skillz; if (!z || z.done) return;
+    z.solved++; SKILLZ.updateScore(skillzScore());
+    if (z.k + 1 < z.list.length) { toast('Solved! Puzzle ' + (z.k + 2) + ' of ' + z.list.length + '…'); setTimeout(() => { if (G.skillz === z && !z.done) skillzLoad(z.k + 1); }, 600); }
+    else skillzEnd('solved');
+  }
+  async function skillzEnd(why) {
+    const z = G.skillz; if (!z || z.done) return;
+    z.done = true; clearInterval(G.skillzTimer);
+    const final = SKILLZ.score(z.solved, z.fails, skillzLeft());
+    toast((why === 'time' ? 'Time is up! ' : 'All puzzles solved! ') + 'Final score: ' + final);
+    await new Promise(r => setTimeout(r, 1200));
+    await SKILLZ.finish(final);
+    G.skillz = null; G.custom = null; $('#app').classList.remove('skillz');
+    showScreen('title');
+  }
+  // =====================================================================
+  // THE SKILLZ APP (SKILLZ_ONLY builds)
+  // No level list, daily challenges, editor, shop, ads or sign-in. Opening the app opens Skillz. The first time,
+  // a short tutorial runs first (levels 1-3 with the walkthrough and the helping hand), then Skillz opens.
+  // Home (Play / How to play) only shows if Skillz can't open, for example in a browser preview. Matches are 3 puzzles: Hard, Very hard and Expert (see SKILLZ_CONFIG in skillz.js).
+  // =====================================================================
+  const SK_TUT_LEVELS = 3;
+  function skTutDone() { try { return localStorage.getItem('cf.skTut') === '1'; } catch (e) { return false; } }
+  function startSkTutorial() {
+    try { localStorage.removeItem('voltworks.tutDone'); } catch (e) { }
+    $('#win').hidden = true; loadLevel(0);
+  }
+  function finishSkTutorial() {
+    try { localStorage.setItem('cf.skTut', '1'); } catch (e) { }
+    showScreen('title');
+    toast('Tutorial done! Now compete in Skillz tournaments.');
+    setTimeout(openSkillz, 900);
+  }
+  function openSkillz() {
+    if (!SKILLZ.available()) { toast('Tournaments open in the Skillz app on your phone.'); return; }
+    SKILLZ.launch();
+  }
+  function startSkillzApp() {
+    document.body.classList.add('skillzOnly');
+    $('#playBtn').addEventListener('click', e => { e.stopImmediatePropagation(); actx(); sfx('pick'); if (skTutDone()) openSkillz(); else startSkTutorial(); }, true);
+    $('#skHow').hidden = false;
+    $('#skHow').addEventListener('click', () => { actx(); sfx('pick'); startSkTutorial(); });
+    updateHome();
+    // a match Skillz hands over always wins; otherwise new players start with the tutorial, and everyone who has
+    // done it goes straight into Skillz: opening the app opens Skillz (players can't exit Skillz back to the game)
+    let matchOpened = false;
+    SKILLZ.init(info => { matchOpened = true; startSkillzMatch(info); }, info => {
+      if (info && info.inMatch) { matchOpened = true; return; }
+      if (skTutDone()) setTimeout(() => { if (!G.skillz && G.screen === 'title') SKILLZ.launch(); }, 300);
+    });
+    if (!skTutDone()) setTimeout(() => { if (!matchOpened && !G.skillz && G.screen === 'title') startSkTutorial(); }, 700);
+  }
+  // leaving a match early submits the score so far (Skillz asks for a score rather than an abort whenever possible)
+  function skillzQuit() {
+    const z = G.skillz; if (!z || z.done) return;
+    if (window.confirm('Leave this match? Your score so far (' + skillzScore() + ') will be submitted.')) skillzEnd('quit');
+  }
+
   // =====================================================================
   // DAILY CHALLENGES
   // Five hard levels a day (UTC date), Monday easiest, the weekend extreme. Today's set comes from the
@@ -3076,7 +3177,7 @@
   }
   function playDaily(k) {
     const l = DAILY.set && DAILY.set[k]; if (!l) return;
-    G.custom = JSON.parse(JSON.stringify(l)); G.daily = { date: DAILY.date, k, tier: l.dTier }; G.testing = false;
+    G.skillz = null; G.custom = JSON.parse(JSON.stringify(l)); G.daily = { date: DAILY.date, k, tier: l.dTier }; G.testing = false;
     G.levelT0 = G.time; G.paidHints = new Set(); markDay();
     startCustom();
     $('#app').classList.remove('testing');
@@ -3248,6 +3349,9 @@
     if (data && data.li != null && data.placed) { loadLevel(data.li); G.placed = data.placed; G.uid = 1000; rebuild(); }
     else showScreen('title');
     requestAnimationFrame(frame); requestAnimationFrame(titleFx);
+    // Skillz builds only: a cash-match button on Home, and a match that starts as soon as Skillz hands one over
+    if (SKILLZ_ONLY) { startSkillzApp(); return; }
+    SKILLZ.init(startSkillzMatch, () => { const sb = $('#skillzBtn'); if (sb && sb.hidden) { sb.hidden = false; sb.addEventListener('click', () => { actx(); sfx('pick'); SKILLZ.launch(); }); } });
   }
   try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => (G.sim ? { li: G.li, placed: G.placed } : {})); } catch (e) { }
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
@@ -3258,7 +3362,7 @@
   const ICON_NOADS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 15l2-6 2 6M7.6 13.2h2.8M14 9h1.5a3 3 0 0 1 0 6H14z"/><path d="M3 3l18 18"/></svg>';
   const ICON_STAR = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>';
   const priceOf = key => { const p = MONEY.products().find(q => q.key === key); return p ? p.price : ''; };
-  function wantBanner() { return G.screen === 'play' && !G.testing && (G.daily ? true : !G.custom && G.li >= MONEY_CONFIG.bannerFromLevel - 1); }
+  function wantBanner() { return G.screen === 'play' && !G.testing && !G.skillz && (G.daily ? true : !G.custom && G.li >= MONEY_CONFIG.bannerFromLevel - 1); }
   function refreshBanner() { MONEY.banner(wantBanner()); }
   function updateMoneyUI() {
     const n = MONEY.hintsLeft(), b = $('#hintBadge'), nt = n === Infinity ? '∞' : String(n);
@@ -3331,6 +3435,7 @@
   document.querySelectorAll('#tabbar .tab').forEach(b => b.addEventListener('click', () => { actx(); sfx('pick'); haptic('light'); showScreen(b.dataset.tab); }));
   $('#rankChip').addEventListener('click', () => { actx(); sfx('pick'); showScreen('awards'); });
   function updateHome() {
+    if (SKILLZ_ONLY) { $('#playSub').textContent = skTutDone() ? 'Skillz tournaments' : 'Quick tutorial first'; return; }
     const next = LEVELS.findIndex((_, i) => progress.done[i] == null);
     $('#playSub').textContent = next < 0 ? 'All levels done · replay for points' : 'Level ' + (next + 1);
     let st = 0; for (let i = 0; i < LEVELS.length; i++) st += starsFor(i);

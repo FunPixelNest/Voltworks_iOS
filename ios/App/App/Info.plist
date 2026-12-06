@@ -81,5 +81,11 @@
 	<false/>
 	<key>UIStatusBarStyle</key>
 	<string>UIStatusBarStyleLightContent</string>
+	<key>SkillzGameId</key>
+	<string>103425</string>
+	<key>SkillzProduction</key>
+	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Skillz uses your location to check that cash tournaments are legal where you are.</string>
 </dict>
 </plist>

@@ -64,3 +64,18 @@ Keep the two repos in step: game changes made here should also go into the Andro
 - Firebase setup, accounts and cloud saves: as in the Android project (the config is in `game-src/cloud.js`; both apps share the same Firebase project).
 - Ads, purchases and Remote Config switches: [STORE_SETUP.md](STORE_SETUP.md).
 - Online level packs and player stats: [LEVELS_AND_STATS.md](LEVELS_AND_STATS.md). Daily challenges: [DAILY_CHALLENGES.md](DAILY_CHALLENGES.md).
+
+## Skillz cash tournaments (inside the full game)
+
+The App Store app is the full Circuit Forge plus a **Cash tournaments** button on the home screen that opens
+Skillz (Skillz Game ID **103425**). Players can leave Skillz and return to the normal game.
+
+1. `cd ios/App && pod install` (Skillz comes from CocoaPods; Capacitor and the other plugins come from SPM),
+   then always open **App.xcworkspace**.
+2. `Info.plist`: `SkillzGameId` = 103425, `SkillzProduction` = NO (Sandbox, test money). Set it to YES only
+   after Skillz approves the game.
+3. If the Skillz pod isn't installed, the app still builds and the Skillz button stays hidden.
+
+The Skillz code is `ios/App/App/SkillzBridgePlugin.swift` (registered in `SceneDelegate.swift`) and
+`game-src/skillz.js`. Tournament settings come from the Skillz gameplay parameters `puzzles`, `time_limit`
+and `tiers`.

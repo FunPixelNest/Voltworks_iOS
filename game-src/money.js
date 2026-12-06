@@ -93,6 +93,8 @@ const MONEY = (() => {
   }
   async function init(hooks) {
     H = hooks; wallet(); loadRemote();
+    // the Skillz app has no ads and no purchases (Skillz handles all money)
+    if (typeof SKILLZ_ONLY !== 'undefined' && SKILLZ_ONLY) { Object.assign(MONEY_CONFIG, { adsOn: false, bannerOn: false, interstitialOn: false, rewardedOn: false }); H.changed(); return; }
     if (!native) { H.changed(); return; }
     const AdMob = plug('AdMob');
     if (AdMob) {

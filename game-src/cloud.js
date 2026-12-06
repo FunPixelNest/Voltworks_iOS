@@ -12,7 +12,8 @@ const CLOUD_CONFIG = Object.assign({
 }, (typeof window !== 'undefined' && window.VOLTWORKS_CLOUD) || {});
 const Cloud = (() => {
   const KEY = 'voltworks.account';
-  const on = () => !!(CLOUD_CONFIG.apiKey && CLOUD_CONFIG.projectId);
+  // off in the Skillz app: no accounts, cloud saves or leaderboards there (Skillz has its own)
+  const on = () => !(typeof SKILLZ_ONLY !== 'undefined' && SKILLZ_ONLY) && !!(CLOUD_CONFIG.apiKey && CLOUD_CONFIG.projectId);
   let acct = null;   // { uid, email, name, idToken, refreshToken, exp }
   try { acct = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { acct = null; }
   const save = () => { try { acct ? localStorage.setItem(KEY, JSON.stringify(acct)) : localStorage.removeItem(KEY); } catch (e) { } };

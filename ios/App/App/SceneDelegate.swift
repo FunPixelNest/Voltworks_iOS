@@ -11,6 +11,7 @@ class GameViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        bridge?.registerPluginInstance(SkillzBridgePlugin())   // window.SKILLZ in the game (SkillzBridgePlugin.swift)
         guard let webView = webView else { return }
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 7 / 255, green: 10 / 255, blue: 20 / 255, alpha: 1)
