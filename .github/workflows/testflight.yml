@@ -62,6 +62,7 @@ jobs:
             if [ -n "$WANT" ] && [ "$V" = "$WANT" ] && ! echo "$X" | grep -qi beta; then sudo xcode-select -s "$X/Contents/Developer"; echo "Using $X"; break; fi
           done
           xcodebuild -version
+          echo "::notice::Skillz built with ${WANT:-unknown}; building with $(xcodebuild -version | head -1). Xcodes: $(ls -d /Applications/Xcode_*.app | xargs -n1 basename | tr '\n' ' ')"
 
       - name: API key
         env:
@@ -106,7 +107,7 @@ jobs:
             -authenticationKeyIssuerID "$ISSUER_ID" \
             DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=$BUILD_NUMBER \
             archive | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|profile)|ARCHIVE" || true
-          test -d "$RUNNER_TEMP/App.xcarchive" || { tail -80 "$RUNNER_TEMP/archive.log"; exit 1; }
+          test -d "$RUNNER_TEMP/App.xcarchive" || { tail -80 "$RUNNER_TEMP/archive.log"; grep -E "error:" "$RUNNER_TEMP/archive.log" | sort -u | head -12 | while read -r l; do echo "::error::${l: -900}"; done; exit 1; }
 
       - name: Upload to App Store Connect (TestFlight)
         run: |
