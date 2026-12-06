@@ -52,6 +52,29 @@ jobs:
           printf '%s\n' "$P" > "$RUNNER_TEMP/AuthKey.p8"
           echo "BUILD_NUMBER=$((10 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
 
+      - name: Check the API key with Apple
+        env:
+          K: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          # shows only the shape of the key file, never its contents
+          echo "key file: $(wc -l < "$RUNNER_TEMP/AuthKey.p8") lines; first line: $(head -1 "$RUNNER_TEMP/AuthKey.p8"); last line: $(grep -v '^\s*$' "$RUNNER_TEMP/AuthKey.p8" | tail -1)"
+          echo "key id: ${#K} characters; issuer id: $ISSUER_ID"
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install --quiet pyjwt cryptography
+          python3 - <<'PY'
+          import jwt, time, os, json, urllib.request, urllib.error
+          key = open(os.environ['RUNNER_TEMP'] + '/AuthKey.p8').read()
+          tok = jwt.encode({'iss': os.environ['ISSUER_ID'], 'iat': int(time.time()), 'exp': int(time.time()) + 600, 'aud': 'appstoreconnect-v1'},
+                           key, algorithm='ES256', headers={'kid': os.environ['K'].strip(), 'typ': 'JWT'})
+          req = urllib.request.Request('https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=com.funpixelnest.circuitforge', headers={'Authorization': 'Bearer ' + tok})
+          try:
+              j = json.load(urllib.request.urlopen(req))
+              print('Apple accepted the key. App found:', [a['attributes']['name'] for a in j['data']])
+          except urllib.error.HTTPError as e:
+              print('::error::Apple rejected the API key (HTTP %d): %s' % (e.code, e.read().decode()[:400]))
+              print('Check: ASC_KEY_ID is the Key ID of the same key as the .p8 file, the key is a Team Key (not an Individual Key), and it is still active.')
+              raise SystemExit(1)
+          PY
+
       - name: Archive
         run: |
           xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
