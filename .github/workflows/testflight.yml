@@ -48,24 +48,6 @@ jobs:
         working-directory: ios/App
         run: pod install --repo-update
 
-      - name: Use the Xcode that matches the Skillz SDK
-        run: |
-          # Skillz ships a compiled Swift module, which only works with the exact Swift compiler it was built with
-          SM=$(find ios/App/Pods/Skillz -type d -name 'Skillz.swiftmodule' | head -1)
-          echo "Skillz module files:"; ls "$SM" || true
-          if ls "$SM"/*.swiftinterface >/dev/null 2>&1; then echo "Skillz has a .swiftinterface: any Xcode works"; xcodebuild -version; exit 0; fi
-          WANT=$(strings "$SM"/arm64-apple-ios.swiftmodule | grep -m1 -oE 'Apple Swift version [0-9.]+' || true)
-          echo "Skillz was built with: ${WANT:-unknown}"
-          for X in $(ls -d /Applications/Xcode_*.app | sort -rV); do
-            V=$("$X/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" --version 2>/dev/null | grep -m1 -oE 'Apple Swift version [0-9.]+' || true)
-            echo "  $X → $V"
-            if [ -n "$WANT" ] && [ "$V" = "$WANT" ] && ! echo "$X" | grep -qi beta; then sudo xcode-select -s "$X/Contents/Developer"; echo "Using $X"; SWITCHED=1; break; fi
-          done
-          xcodebuild -version
-          # older Xcodes on the runner don't have the iOS platform installed; download it (a few minutes)
-          if [ -n "${SWITCHED:-}" ]; then sudo xcodebuild -downloadPlatform iOS 2>&1 | tail -5 || true; fi
-          echo "::notice::Skillz built with ${WANT:-unknown}; building with $(xcodebuild -version | head -1). Xcodes: $(ls -d /Applications/Xcode_*.app | xargs -n1 basename | tr '\n' ' ')"
-
       - name: API key
         env:
           P: ${{ secrets.ASC_KEY_P8 }}
