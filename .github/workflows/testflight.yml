@@ -59,9 +59,11 @@ jobs:
           for X in $(ls -d /Applications/Xcode_*.app | sort -rV); do
             V=$("$X/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" --version 2>/dev/null | grep -m1 -oE 'Apple Swift version [0-9.]+' || true)
             echo "  $X → $V"
-            if [ -n "$WANT" ] && [ "$V" = "$WANT" ] && ! echo "$X" | grep -qi beta; then sudo xcode-select -s "$X/Contents/Developer"; echo "Using $X"; break; fi
+            if [ -n "$WANT" ] && [ "$V" = "$WANT" ] && ! echo "$X" | grep -qi beta; then sudo xcode-select -s "$X/Contents/Developer"; echo "Using $X"; SWITCHED=1; break; fi
           done
           xcodebuild -version
+          # older Xcodes on the runner don't have the iOS platform installed; download it (a few minutes)
+          if [ -n "${SWITCHED:-}" ]; then sudo xcodebuild -downloadPlatform iOS 2>&1 | tail -5 || true; fi
           echo "::notice::Skillz built with ${WANT:-unknown}; building with $(xcodebuild -version | head -1). Xcodes: $(ls -d /Applications/Xcode_*.app | xargs -n1 basename | tr '\n' ' ')"
 
       - name: API key
@@ -106,7 +108,7 @@ jobs:
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER_ID" \
             DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=$BUILD_NUMBER \
-            archive | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|profile)|ARCHIVE" || true
+            archive 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|profile)|ARCHIVE" || true
           test -d "$RUNNER_TEMP/App.xcarchive" || { tail -80 "$RUNNER_TEMP/archive.log"; grep -E "error:" "$RUNNER_TEMP/archive.log" | sort -u | head -12 | while read -r l; do echo "::error::${l: -900}"; done; exit 1; }
 
       - name: Upload to App Store Connect (TestFlight)
