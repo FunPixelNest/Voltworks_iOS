@@ -87,5 +87,15 @@
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Skillz uses your location to check that cash tournaments are legal where you are.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Skillz can use the camera if you choose to take a profile photo. Circuit Forge itself never uses the camera.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Skillz can use your photos if you choose a profile picture. Circuit Forge itself never reads your photos.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Skillz can use your contacts if you choose to invite friends to tournaments. Circuit Forge itself never reads your contacts.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Skillz can add a tournament reminder to your calendar if you ask it to. Circuit Forge itself never reads your calendar.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Circuit Forge does not use Bluetooth. A tournament library in the app includes Bluetooth code it does not use.</string>
 </dict>
 </plist>

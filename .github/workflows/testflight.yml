@@ -15,7 +15,7 @@ on:
   push:
     tags: ['testflight-*']
     branches: [main]
-    paths: ['.github/workflows/testflight.yml', 'ios/App/App.xcodeproj/**', 'ios/App/Podfile']
+    paths: ['.github/workflows/testflight.yml', 'ios/App/App.xcodeproj/**', 'ios/App/Podfile', 'ios/App/App/Info.plist']
 
 jobs:
   testflight:
