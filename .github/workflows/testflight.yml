@@ -25,7 +25,7 @@ jobs:
       TEAM_ID: U92B9GLUM3
       ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || '6e4c1f55-9672-4d08-bb03-13529d4bc00b' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check secrets
         env:
@@ -37,7 +37,7 @@ jobs:
       - name: Xcode (the runner's default release version; App Store uploads can't use a beta Xcode)
         run: xcodebuild -version
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -117,7 +117,7 @@ jobs:
 
       - name: Logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: build-logs
           path: ${{ runner.temp }}/*.log
