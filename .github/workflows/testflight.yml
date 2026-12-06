@@ -1,11 +1,11 @@
 # Builds the iOS app on a free GitHub macOS machine and uploads it to App Store Connect / TestFlight.
 # Run it: GitHub → Actions → "iOS → TestFlight" → Run workflow (or push a tag named testflight-*).
 #
-# Needs 3 repository secrets (Settings → Secrets and variables → Actions), from an App Store Connect API key
+# Needs 2 repository secrets (Settings → Secrets and variables → Actions), from an App Store Connect API key
 # with the Admin role (Users and Access → Integrations → App Store Connect API → Team Keys):
 #   ASC_KEY_ID      the key's Key ID
-#   ASC_ISSUER_ID   the Issuer ID shown above the keys list
 #   ASC_KEY_P8      the whole text of the downloaded AuthKey_XXXX.p8 file
+# The team's Issuer ID is below (not a secret); an ASC_ISSUER_ID secret overrides it.
 # Signing is automatic: Xcode uses the key to create the distribution certificate and profile in the cloud.
 name: iOS → TestFlight
 
@@ -20,16 +20,16 @@ jobs:
     timeout-minutes: 60
     env:
       TEAM_ID: U92B9GLUM3
+      ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || '6e4c1f55-9672-4d08-bb03-13529d4bc00b' }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Check secrets
         env:
           K: ${{ secrets.ASC_KEY_ID }}
-          I: ${{ secrets.ASC_ISSUER_ID }}
           P: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          [ -n "$K" ] && [ -n "$I" ] && [ -n "$P" ] || { echo "::error::Add the ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 secrets first (see the top of this file)."; exit 1; }
+          [ -n "$K" ] && [ -n "$P" ] || { echo "::error::Add the ASC_KEY_ID and ASC_KEY_P8 secrets first (see the top of this file)."; exit 1; }
 
       - name: Xcode (the runner's default release version; App Store uploads can't use a beta Xcode)
         run: xcodebuild -version
@@ -59,7 +59,7 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
             -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
-            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
             DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=$BUILD_NUMBER \
             archive | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|profile)|ARCHIVE" || true
           test -d "$RUNNER_TEMP/App.xcarchive" || { tail -80 "$RUNNER_TEMP/archive.log"; exit 1; }
@@ -83,7 +83,7 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
             -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
-            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}"
+            -authenticationKeyIssuerID "$ISSUER_ID"
           echo "Uploaded build 1.0.11 ($BUILD_NUMBER). It shows in TestFlight after Apple finishes processing (5-30 min)."
 
       - name: Logs on failure
