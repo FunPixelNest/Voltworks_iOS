@@ -5,7 +5,7 @@ platform :ios, '15.0'
 
 target 'App' do
   use_frameworks!
-  pod 'Skillz'
+  pod 'Skillz', '2026.0.311'   # the newest version listed in the Skillz Developer Console
 end
 
 post_install do |installer|
