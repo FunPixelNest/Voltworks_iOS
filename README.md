@@ -79,3 +79,11 @@ Skillz (Skillz Game ID **103425**). Players can leave Skillz and return to the n
 The Skillz code is `ios/App/App/SkillzBridgePlugin.swift` (registered in `SceneDelegate.swift`) and
 `game-src/skillz.js`. Tournament settings come from the Skillz gameplay parameters `puzzles`, `time_limit`
 and `tiers`.
+
+## TestFlight builds without a Mac
+
+`.github/workflows/testflight.yml` builds the app on a free GitHub macOS machine and uploads it to App Store
+Connect. Start it from GitHub → Actions → "iOS → TestFlight" → Run workflow. It also runs by itself when the
+workflow, the Xcode project or the Podfile changes on `main`. The build number is 10 + the run number.
+It needs the `ASC_KEY_ID` and `ASC_KEY_P8` repository secrets from an Admin App Store Connect API key.
+Skillz is called through `CFSkillz.h/.m` (Objective-C), because the Skillz SDK's Swift module only loads in Xcode 26.0.
