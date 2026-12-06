@@ -27,10 +27,9 @@ const solve = async p => {
 (async () => {
   const b = await chromium.launch(); const errs = [];
   const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const p = await ctx.newPage();
+  let p = await ctx.newPage();
   p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(fake());
-  await p.addInitScript(() => { window.__inMatch = sessionStorage.getItem('inMatch') === '1'; });
   const url = 'file://' + path.join(__dirname, '..', 'voltworks_test.html');
 
   // ---- 1) first launch: tutorial, then Skillz ----
@@ -63,8 +62,14 @@ const solve = async p => {
   await p.evaluate(() => document.querySelector('#skHow').click()); await p.waitForTimeout(600);
   console.log('how to play', JSON.stringify(await p.evaluate(() => ({ screen: window.__VW.screen, li: window.__VW.li, coach: !document.querySelector('#coach').hidden }))));
 
+  // ---- 1b) next launch: straight into Skillz ----
+  await p.goto(url); await p.waitForTimeout(1500);
+  console.log('relaunch opens skillz', JSON.stringify(await p.evaluate(() => ({ calls: window.__skz, screen: window.__VW.screen }))));
+
   // ---- 2) Skillz opens the game for a match ----
-  await p.evaluate(() => sessionStorage.setItem('inMatch', '1'));
+  await p.close();
+  p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(fake()); await p.addInitScript(() => { window.__inMatch = true; });
   await p.goto(url); await p.waitForTimeout(1800);
   const info = await p.evaluate(() => ({ screen: window.__VW.screen, z: !!window.__VW.skillz, names: window.__VW.skillz && window.__VW.skillz.list.map(l => l.name + ' tier' + l.tier), hud: document.querySelector('.lvK').textContent, ads: document.body.classList.contains('ads'), coach: !document.querySelector('#coach').hidden }));
   console.log('match', JSON.stringify(info));

@@ -3433,6 +3433,13 @@ const MONEY = (() => {
 // In builds without Skillz (the Google Play build, the browser preview) the plugin is missing and
 // SKILLZ.available() is false, so the game behaves exactly as before.
 // =====================================================================
+// These are the defaults. Each tournament can change them with GAMEPLAY PARAMETERS in the Skillz Developer Console
+// (Tournaments › edit the template set › Gameplay parameters), all optional, values as text:
+//   puzzles     number of puzzles in the match, 1-6                 e.g. 2
+//   time_limit  seconds for the whole match, 60-900                 e.g. 180
+//   tiers       difficulty of each puzzle, easiest first:           e.g. 3,3,5
+//               3 = Hard, 4 = Very hard, 5 = Expert. If there are more puzzles than tiers, the last tier repeats.
+// Every player in a tournament gets the same parameters, so matches stay fair.
 const SKILLZ_CONFIG = {
   puzzles: 3,            // puzzles per match
   timeLimit: 300,        // seconds for the whole match (5 minutes: these are the game's hardest puzzles)
@@ -3444,17 +3451,31 @@ const SKILLZ_CONFIG = {
   tiers: [3, 4, 5],
   tierNames: { 3: 'Hard', 4: 'Very hard', 5: 'Expert' },
 };
+const SKILLZ_DEFAULTS = JSON.parse(JSON.stringify(SKILLZ_CONFIG));
 const SKILLZ = (function () {
+  // apply one tournament's gameplay parameters on top of the defaults (bad values are ignored)
+  function applyRules(params) {
+    Object.assign(SKILLZ_CONFIG, JSON.parse(JSON.stringify(SKILLZ_DEFAULTS)));
+    const p = params || {}, num = (v, lo, hi) => { const n = parseInt(v, 10); return isFinite(n) && n >= lo && n <= hi ? n : null; };
+    const tiers = String(p.tiers || '').split(/[\s,]+/).map(t => num(t, 3, 5)).filter(t => t != null);
+    if (tiers.length) { SKILLZ_CONFIG.tiers = tiers; SKILLZ_CONFIG.puzzles = Math.min(6, tiers.length); }
+    const n = num(p.puzzles, 1, 6); if (n != null) SKILLZ_CONFIG.puzzles = n;
+    const t = num(p.time_limit, 60, 900); if (t != null) SKILLZ_CONFIG.timeLimit = t;
+    return SKILLZ_CONFIG;
+  }
   const plugin = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SkillzBridge) || null;
   let onMatch = null, current = null, enabled = false;
   // mulberry32: a tiny seeded PRNG. Skillz gives every player in a match the same seed, so everyone gets the same 3 puzzles.
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   // the same seed always gives the same puzzles, in the same order, on every device and platform
   function pickPuzzles(seed, pool) {
-    const r = rng(seed), out = [];
-    for (const tier of SKILLZ_CONFIG.tiers.slice(0, SKILLZ_CONFIG.puzzles)) {
-      const c = pool.map((l, i) => [l, i]).filter(([l]) => l.tier === tier);
+    const r = rng(seed), out = [], used = new Set(), C = SKILLZ_CONFIG;
+    for (let k = 0; k < C.puzzles; k++) {
+      const tier = C.tiers[Math.min(k, C.tiers.length - 1)];
+      let c = pool.map((l, i) => [l, i]).filter(([l, i]) => l.tier === tier && !used.has(i));
+      if (!c.length) c = pool.map((l, i) => [l, i]).filter(([l]) => l.tier === tier);
       const [l, i] = c[Math.floor(r() * c.length)];
+      used.add(i);
       out.push(Object.assign(JSON.parse(JSON.stringify(l)), { poolIndex: i }));
     }
     return out;
@@ -3468,6 +3489,7 @@ const SKILLZ = (function () {
     if (!info || !info.inMatch) return;
     if (current && current.matchId === info.matchId) return;   // the same match can be reported twice on iOS
     current = info;
+    applyRules(info.gameParams);
     // ONE call to the Skillz random generator per match (Skillz asks for a single random sequence);
     // everything else comes from the seeded PRNG above
     let seed = info.seed;
@@ -3477,7 +3499,7 @@ const SKILLZ = (function () {
   }
   return {
     available: () => enabled,
-    config: SKILLZ_CONFIG, pickPuzzles, score,
+    config: SKILLZ_CONFIG, pickPuzzles, score, applyRules,
     match: () => current,
     // the game calls this once at start-up: startMatch(info) starts a match, onEnabled(info) says Skillz is there
     // (info.inMatch is true when Skillz opened the game for a match).
@@ -6443,7 +6465,9 @@ const SKILLZ = (function () {
     $('#app').classList.add('skillz');
     clearInterval(G.skillzTimer); G.skillzTimer = setInterval(skillzTick, 250);
     skillzLoad(0);
-    toast('Solve ' + C.puzzles + ' puzzles in ' + Math.round(C.timeLimit / 60) + ' minutes: Hard, Very hard, then Expert. Every failed power-on costs ' + C.perFail + ' points.');
+    const order = G.skillz.list.map(l => (C.tierNames || {})[l.tier] || '').filter(Boolean).join(', ');
+    const mins = C.timeLimit % 60 ? Math.floor(C.timeLimit / 60) + ':' + String(C.timeLimit % 60).padStart(2, '0') : String(C.timeLimit / 60);
+    toast('Solve ' + C.puzzles + (C.puzzles === 1 ? ' puzzle' : ' puzzles') + ' in ' + mins + ' minutes' + (order ? ': ' + order : '') + '. Every failed power-on costs ' + C.perFail + ' points.');
   }
   function skillzLeft() { return G.skillz ? Math.max(0, SKILLZ.config.timeLimit - (Date.now() - G.skillz.t0) / 1000) : 0; }
   function skillzScore() { const z = G.skillz; return z ? SKILLZ.score(z.solved, z.fails, skillzLeft()) : 0; }
@@ -6482,9 +6506,9 @@ const SKILLZ = (function () {
   }
   // =====================================================================
   // THE SKILLZ APP (SKILLZ_ONLY builds)
-  // No level list, daily challenges, editor, shop, ads or sign-in. Home has Play (opens Skillz) and How to play.
-  // The first time, Play runs a short tutorial (levels 1-3 with the walkthrough and the helping hand), then
-  // opens Skillz. Matches are 3 puzzles: Hard, Very hard and Expert (see SKILLZ_CONFIG in skillz.js).
+  // No level list, daily challenges, editor, shop, ads or sign-in. Opening the app opens Skillz. The first time,
+  // a short tutorial runs first (levels 1-3 with the walkthrough and the helping hand), then Skillz opens.
+  // Home (Play / How to play) only shows if Skillz can't open, for example in a browser preview. Matches are 3 puzzles: Hard, Very hard and Expert (see SKILLZ_CONFIG in skillz.js).
   // =====================================================================
   const SK_TUT_LEVELS = 3;
   function skTutDone() { try { return localStorage.getItem('cf.skTut') === '1'; } catch (e) { return false; } }
@@ -6508,9 +6532,13 @@ const SKILLZ = (function () {
     $('#skHow').hidden = false;
     $('#skHow').addEventListener('click', () => { actx(); sfx('pick'); startSkTutorial(); });
     updateHome();
-    // a match Skillz hands over always wins; otherwise new players start with the tutorial
+    // a match Skillz hands over always wins; otherwise new players start with the tutorial, and everyone who has
+    // done it goes straight into Skillz: opening the app opens Skillz (players can't exit Skillz back to the game)
     let matchOpened = false;
-    SKILLZ.init(info => { matchOpened = true; startSkillzMatch(info); }, info => { if (info && info.inMatch) matchOpened = true; });
+    SKILLZ.init(info => { matchOpened = true; startSkillzMatch(info); }, info => {
+      if (info && info.inMatch) { matchOpened = true; return; }
+      if (skTutDone()) setTimeout(() => { if (!G.skillz && G.screen === 'title') SKILLZ.launch(); }, 300);
+    });
     if (!skTutDone()) setTimeout(() => { if (!matchOpened && !G.skillz && G.screen === 'title') startSkTutorial(); }, 700);
   }
   // leaving a match early submits the score so far (Skillz asks for a score rather than an abort whenever possible)

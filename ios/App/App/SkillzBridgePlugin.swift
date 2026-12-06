@@ -47,7 +47,7 @@ public class SkillzBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             Skillz.skillzInstance().initWithGameId(gameId, for: self.skillzDelegate,
                                                    with: production ? SkillzEnvironment.production : SkillzEnvironment.sandbox,
-                                                   allowExit: true)
+                                                   allowExit: false)   // the app is Skillz-only: no exit back to a home screen
         }
     }
 
@@ -150,9 +150,13 @@ private class Delegate: NSObject, SkillzDelegate {
     init(owner: SkillzBridgePlugin) { self.owner = owner }
 
     func tournamentWillBegin(_ gameParameters: [AnyHashable: Any], with matchInfo: SKZMatchInfo) {
-        // the game only needs to know a match started (and its id); the puzzles come from the shared random seed
+        // the game needs the match id and the tournament's gameplay parameters; the puzzles come from the shared random seed
         var info: [String: Any] = ["matchId": String(describing: matchInfo.id)]
         info["isCash"] = matchInfo.isCash   // practice matches show "MATCH" instead of "CASH MATCH"; check this label on the first build
+        // the gameplay parameters set for this tournament in the Skillz Developer Console (puzzles, time_limit, tiers)
+        var params: [String: String] = [:]
+        for (k, v) in gameParameters { params[String(describing: k)] = String(describing: v) }
+        info["gameParams"] = params
         DispatchQueue.main.async { self.owner?.matchWillBegin(info) }
     }
 

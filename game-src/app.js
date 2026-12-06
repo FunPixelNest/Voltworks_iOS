@@ -2937,7 +2937,9 @@
     $('#app').classList.add('skillz');
     clearInterval(G.skillzTimer); G.skillzTimer = setInterval(skillzTick, 250);
     skillzLoad(0);
-    toast('Solve ' + C.puzzles + ' puzzles in ' + Math.round(C.timeLimit / 60) + ' minutes: Hard, Very hard, then Expert. Every failed power-on costs ' + C.perFail + ' points.');
+    const order = G.skillz.list.map(l => (C.tierNames || {})[l.tier] || '').filter(Boolean).join(', ');
+    const mins = C.timeLimit % 60 ? Math.floor(C.timeLimit / 60) + ':' + String(C.timeLimit % 60).padStart(2, '0') : String(C.timeLimit / 60);
+    toast('Solve ' + C.puzzles + (C.puzzles === 1 ? ' puzzle' : ' puzzles') + ' in ' + mins + ' minutes' + (order ? ': ' + order : '') + '. Every failed power-on costs ' + C.perFail + ' points.');
   }
   function skillzLeft() { return G.skillz ? Math.max(0, SKILLZ.config.timeLimit - (Date.now() - G.skillz.t0) / 1000) : 0; }
   function skillzScore() { const z = G.skillz; return z ? SKILLZ.score(z.solved, z.fails, skillzLeft()) : 0; }
@@ -2976,9 +2978,9 @@
   }
   // =====================================================================
   // THE SKILLZ APP (SKILLZ_ONLY builds)
-  // No level list, daily challenges, editor, shop, ads or sign-in. Home has Play (opens Skillz) and How to play.
-  // The first time, Play runs a short tutorial (levels 1-3 with the walkthrough and the helping hand), then
-  // opens Skillz. Matches are 3 puzzles: Hard, Very hard and Expert (see SKILLZ_CONFIG in skillz.js).
+  // No level list, daily challenges, editor, shop, ads or sign-in. Opening the app opens Skillz. The first time,
+  // a short tutorial runs first (levels 1-3 with the walkthrough and the helping hand), then Skillz opens.
+  // Home (Play / How to play) only shows if Skillz can't open, for example in a browser preview. Matches are 3 puzzles: Hard, Very hard and Expert (see SKILLZ_CONFIG in skillz.js).
   // =====================================================================
   const SK_TUT_LEVELS = 3;
   function skTutDone() { try { return localStorage.getItem('cf.skTut') === '1'; } catch (e) { return false; } }
@@ -3002,9 +3004,13 @@
     $('#skHow').hidden = false;
     $('#skHow').addEventListener('click', () => { actx(); sfx('pick'); startSkTutorial(); });
     updateHome();
-    // a match Skillz hands over always wins; otherwise new players start with the tutorial
+    // a match Skillz hands over always wins; otherwise new players start with the tutorial, and everyone who has
+    // done it goes straight into Skillz: opening the app opens Skillz (players can't exit Skillz back to the game)
     let matchOpened = false;
-    SKILLZ.init(info => { matchOpened = true; startSkillzMatch(info); }, info => { if (info && info.inMatch) matchOpened = true; });
+    SKILLZ.init(info => { matchOpened = true; startSkillzMatch(info); }, info => {
+      if (info && info.inMatch) { matchOpened = true; return; }
+      if (skTutDone()) setTimeout(() => { if (!G.skillz && G.screen === 'title') SKILLZ.launch(); }, 300);
+    });
     if (!skTutDone()) setTimeout(() => { if (!matchOpened && !G.skillz && G.screen === 'title') startSkTutorial(); }, 700);
   }
   // leaving a match early submits the score so far (Skillz asks for a score rather than an abort whenever possible)
