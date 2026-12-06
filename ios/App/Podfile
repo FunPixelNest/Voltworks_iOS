@@ -14,4 +14,9 @@ post_install do |installer|
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
     end
   end
+  # Skillz brings in Kochava, whose frameworks still contain bitcode; App Store Connect rejects that (error 90482)
+  Dir.glob(File.join(installer.sandbox.root.to_s, '**', '{KochavaCore,KochavaTracker}.framework', '{KochavaCore,KochavaTracker}')).each do |bin|
+    next unless File.file?(bin)
+    system('xcrun', 'bitcode_strip', bin, '-r', '-o', bin) ? puts("bitcode removed: #{bin}") : abort("bitcode_strip failed: #{bin}")
+  end
 end
