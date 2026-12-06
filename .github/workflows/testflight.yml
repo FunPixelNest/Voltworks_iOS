@@ -1,5 +1,6 @@
 # Builds the iOS app on a free GitHub macOS machine and uploads it to App Store Connect / TestFlight.
-# Run it: GitHub → Actions → "iOS → TestFlight" → Run workflow (or push a tag named testflight-*).
+# Run it: GitHub → Actions → "iOS → TestFlight" → Run workflow. It also runs when this file, the Xcode project
+# or the Podfile change on main.
 #
 # Needs 2 repository secrets (Settings → Secrets and variables → Actions), from an App Store Connect API key
 # with the Admin role (Users and Access → Integrations → App Store Connect API → Team Keys):
@@ -13,6 +14,8 @@ on:
   workflow_dispatch:
   push:
     tags: ['testflight-*']
+    branches: [main]
+    paths: ['.github/workflows/testflight.yml', 'ios/App/App.xcodeproj/**', 'ios/App/Podfile']
 
 jobs:
   testflight:
