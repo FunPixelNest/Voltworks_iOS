@@ -68,11 +68,11 @@ Keep the two repos in step: game changes made here should also go into the Andro
 ## Skillz cash tournaments (inside the full game)
 
 The App Store app is the full Circuit Forge plus a **Compete for cash prizes** button on the home screen that opens
-Skillz (Skillz Game ID **103425**). Players can leave Skillz and return to the normal game.
+Skillz (Skillz Game ID **103424**, cross-platform with the Android Skillz app). Players can leave Skillz and return to the normal game.
 
 1. `cd ios/App && pod install` (Skillz comes from CocoaPods; Capacitor and the other plugins come from SPM),
    then always open **App.xcworkspace**.
-2. `Info.plist`: `SkillzGameId` = 103425, `SkillzProduction` = NO (Sandbox, test money). Set it to YES only
+2. `Info.plist`: `SkillzGameId` = 103424, `SkillzProduction` = NO (Sandbox, test money). Set it to YES only
    after Skillz approves the game.
 3. If the Skillz pod isn't installed, the app still builds and the Skillz button stays hidden.
 
