@@ -42,3 +42,6 @@ build/
 xcuserdata/
 game-src/voltworks*.html
 game-src/tests/shots/
+
+# GeoComply is committed only encrypted (see ios/App/GeoComply/GeoComplySDK.podspec)
+ios/App/GeoComply/GeoComplySDK.xcframework/

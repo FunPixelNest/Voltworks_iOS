@@ -6,6 +6,7 @@ platform :ios, '15.0'
 target 'App' do
   use_frameworks!
   pod 'Skillz', '2026.0.311'   # the newest version listed in the Skillz Developer Console
+  pod 'GeoComplySDK', :path => './GeoComply'   # Skillz loads it at launch; decrypted from GeoComply/*.enc
 end
 
 post_install do |installer|

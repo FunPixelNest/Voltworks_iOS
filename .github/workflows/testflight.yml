@@ -15,7 +15,7 @@ on:
   push:
     tags: ['testflight-*']
     branches: [main]
-    paths: ['.github/workflows/testflight.yml', 'ios/App/App.xcodeproj/**', 'ios/App/Podfile', 'ios/App/App/Info.plist']
+    paths: ['.github/workflows/testflight.yml', 'ios/App/App.xcodeproj/**', 'ios/App/Podfile', 'ios/App/App/Info.plist', 'ios/App/GeoComply/**']
 
 jobs:
   testflight:
@@ -31,7 +31,9 @@ jobs:
         env:
           K: ${{ secrets.ASC_KEY_ID }}
           P: ${{ secrets.ASC_KEY_P8 }}
+          G: ${{ secrets.GEOCOMPLY_KEY }}
         run: |
+          [ -n "$G" ] || { echo "::error::Add the GEOCOMPLY_KEY secret (the password for ios/App/GeoComply/GeoComplySDK.xcframework.tgz.enc)."; exit 1; }
           [ -n "$K" ] && [ -n "$P" ] || { echo "::error::Add the ASC_KEY_ID and ASC_KEY_P8 secrets first (see the top of this file)."; exit 1; }
 
       - name: Xcode (the runner's default release version; App Store uploads can't use a beta Xcode)
@@ -43,6 +45,16 @@ jobs:
 
       - name: npm packages (Capacitor plugins' native code)
         run: npm ci || npm install
+
+      - name: GeoComply (decrypt the SDK Skillz needs)
+        working-directory: ios/App/GeoComply
+        env:
+          GEOCOMPLY_KEY: ${{ secrets.GEOCOMPLY_KEY }}
+        run: |
+          OSSL=$( [ -x "$(brew --prefix openssl@3 2>/dev/null)/bin/openssl" ] && echo "$(brew --prefix openssl@3)/bin/openssl" || echo openssl )
+          "$OSSL" enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 -pass env:GEOCOMPLY_KEY -in GeoComplySDK.xcframework.tgz.enc | tar xzf - \
+            || { echo "::error::Could not decrypt GeoComply: check the GEOCOMPLY_KEY secret."; exit 1; }
+          ls GeoComplySDK.xcframework
 
       - name: CocoaPods (Skillz)
         working-directory: ios/App
