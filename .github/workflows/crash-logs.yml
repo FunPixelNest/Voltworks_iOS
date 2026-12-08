@@ -1,0 +1,61 @@
+# Prints the newest TestFlight crash reports for Circuit Forge (App Store Connect API), so they can be read
+# without signing in to App Store Connect. Run it: GitHub → Actions → "iOS crash logs" → Run workflow.
+# The tester's name and email are never printed (this repo is public).
+name: iOS crash logs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/crash-logs.yml']
+
+jobs:
+  crashes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Newest crash reports
+        env:
+          KEY_ID_RAW: ${{ secrets.ASC_KEY_ID }}
+          P8: ${{ secrets.ASC_KEY_P8 }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || '6e4c1f55-9672-4d08-bb03-13529d4bc00b' }}
+          APP_ID: '6829414072'
+        run: |
+          pip install --quiet pyjwt cryptography
+          python3 - <<'PY'
+          import jwt, time, os, re, json, urllib.request, urllib.error
+          kid = re.search(r'[A-Z0-9]{10}', os.environ['KEY_ID_RAW']).group(0)
+          tok = jwt.encode({'iss': os.environ['ISSUER_ID'], 'iat': int(time.time()), 'exp': int(time.time()) + 900,
+                            'aud': 'appstoreconnect-v1'}, os.environ['P8'], algorithm='ES256', headers={'kid': kid, 'typ': 'JWT'})
+          def get(path):
+              req = urllib.request.Request('https://api.appstoreconnect.apple.com' + path, headers={'Authorization': 'Bearer ' + tok})
+              return json.load(urllib.request.urlopen(req))
+          subs = get('/v1/apps/%s/betaFeedbackCrashSubmissions?limit=3&sort=-createdDate&include=build' % os.environ['APP_ID'])
+          builds = {b['id']: b['attributes'].get('version') for b in subs.get('included', []) if b['type'] == 'builds'}
+          for s in subs['data']:
+              a = s['attributes']
+              b = builds.get(((s.get('relationships') or {}).get('build') or {}).get('data', {}) .get('id'), '?')
+              print('=' * 100)
+              print('crash %s  build %s  %s  %s %s' % (a.get('createdDate'), b, a.get('deviceModel'), a.get('osVersion'), a.get('comment') or ''))
+              try:
+                  log = get('/v1/betaFeedbackCrashSubmissions/%s/crashLog' % s['id'])['data']['attributes']['logText']
+              except urllib.error.HTTPError as e:
+                  print('no crash log (%d)' % e.code); continue
+              lines = log.splitlines()
+              # the summary, the crashed thread and the last exception backtrace
+              keep, show = [], False
+              for i, l in enumerate(lines):
+                  if l.startswith(('Exception', 'Termination', 'Triggered by', 'Last Exception', 'Application Specific', 'Crashed Thread')):
+                      show = True
+                  if re.match(r'Thread \d+ Crashed', l) or l.startswith('Last Exception Backtrace'):
+                      show = True
+                  if l.startswith('Thread ') and 'Crashed' not in l and keep and not l.startswith('Thread 0 crashed with'):
+                      show = False
+                  if l.startswith('Binary Images'):
+                      break
+                  if show:
+                      keep.append(l)
+              print('\n'.join(keep[:160]) or '\n'.join(lines[:120]))
+              for l in lines:
+                  if l.startswith(('Termination Reason', 'Exception Type', 'Library not loaded', 'Reason:')):
+                      print('::warning::build %s: %s' % (b, l.strip()[:300]))
+          PY
