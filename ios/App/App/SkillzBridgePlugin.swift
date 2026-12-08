@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import AVFoundation
 import Capacitor
 
 /// The iOS half of window.SKILLZ (game-src/skillz.js). Same method names as the Android plugin
@@ -42,11 +43,25 @@ public class SkillzBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CFSkillz.start(gameId: gameId, production: production, allowExit: true) { [weak self] info in
             self?.matchWillBegin(info)
         }
+        // Skillz switches the app's audio session for its own screens, which made the game's sounds quiet and
+        // choppy. Put the game's own setting back after Skillz starts and whenever the game is in front again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { SkillzBridgePlugin.restoreGameAudio() }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            SkillzBridgePlugin.restoreGameAudio()
+        }
+    }
+
+    /// The game's sounds: mixed with other apps' audio, quiet when the silent switch is on, through the speaker.
+    static func restoreGameAudio() {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        try? s.setActive(true)
     }
 
     /// Skillz calls this when a match starts; the game picks it up through the matchWillBegin event.
     private func matchWillBegin(_ info: [String: Any]) {
         match = info
+        SkillzBridgePlugin.restoreGameAudio()
         notifyListeners("matchWillBegin", data: info, retainUntilConsumed: true)
     }
 

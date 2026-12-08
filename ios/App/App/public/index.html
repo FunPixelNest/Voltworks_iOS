@@ -800,6 +800,20 @@ body.ads:not(.menu) #app { padding-bottom: calc(var(--adH, 56px) + env(safe-area
 .stRow b { font: 700 18px/1 var(--display); color: #ffd36b; z-index: 1; } .stRow span { z-index: 1; }
 .stRow i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(95,224,138,.18); }
 .moreSoon { margin: 6px 0 14px; }
+
+/* Skillz as the main button (iOS app with Skillz); levels, daily and editor below it */
+.skzCta:not([hidden]) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; position: relative; width: min(330px, 86vw); height: 100px; border: 0; border-radius: 28px; cursor: pointer; color: #fff;
+  background: linear-gradient(180deg, #3ce28e 0%, #16b96b 60%, #0a9a55 100%); box-shadow: 0 8px 0 #07733f, 0 16px 34px rgba(20,200,110,.4), inset 0 2px 0 rgba(255,255,255,.55);
+  transition: transform .12s, box-shadow .12s; animation: ctaBreath 2.6s ease-in-out infinite; margin-top: 8px; }
+.skzCta:active { transform: translateY(6px); box-shadow: 0 2px 0 #07733f, 0 8px 18px rgba(20,200,110,.3), inset 0 2px 0 rgba(255,255,255,.5); }
+.skzCta .skzTx { font: 700 30px/1 var(--display); text-shadow: 0 2px 0 rgba(0,90,40,.35); }
+.skzCta .skzSub { font: 700 13px/1.1 var(--body); opacity: .95; }
+.skzCta .skzBadge { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 10px; background: #ffd36b; color: #5a3a00; font: 800 11px/1 var(--body); letter-spacing: .1em; box-shadow: 0 2px 0 #c99a2e; }
+.moreLbl { display: none; margin: 8px 0 -4px; color: rgba(255,255,255,.72); font: 700 12px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; }
+body.hasSkillz .moreLbl { display: block; }
+body.hasSkillz #playBtn { height: 66px; width: min(290px, 80vw); animation: none; }
+body.hasSkillz #playBtn .ctaTx { font-size: 26px; } body.hasSkillz #playBtn .ctaSub { font-size: 13px; }
+body.skillzOnly .moreLbl { display: none !important; }
 </style>
 
 <div id="app">
@@ -844,10 +858,11 @@ body.ads:not(.menu) #app { padding-bottom: calc(var(--adH, 56px) + env(safe-area
     <div class="brand" role="img" aria-label="Circuit Forge"><span class="bA">Circuit</span><span class="bB">Forge</span></div>
     <p class="tag">Route the current. Power the core.</p>
     <div class="homeStats"><span id="hsStars">★ 0</span><span class="dot"></span><span id="hsPts">0 points</span></div>
+    <button id="skillzBtn" class="skzCta" type="button" hidden><span class="skzBadge">SKILLZ</span><span class="skzTx">Play for Cash Prizes</span><span class="skzSub">Same puzzles for everyone. Fastest wins.</span></button>
+    <p id="moreLbl" class="moreLbl">More ways to play</p>
     <button id="playBtn" class="cta" type="button" aria-label="Play"><span class="ctaTx">Play</span><span class="ctaSub" id="playSub">Level 1</span></button>
     <button id="dailyCard" type="button"><span class="dcIc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M12 13.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3z" fill="currentColor"/></svg></span><span class="dcTx"><b>Daily Challenge</b><small id="dcSub">0/5 solved</small></span><span class="dcFlame"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8 0 4 3 7 7 7z"/></svg><b id="dcStreak">0</b></span></button>
     <button id="editorBtn" class="soft" type="button">Create your own level</button>
-    <button id="skillzBtn" class="soft" type="button" hidden>Compete for cash prizes</button>
     <button id="skHow" class="soft" type="button" hidden>How to play</button>
     <p id="skNote">Every player in a match gets the same 3 puzzles: Hard, Very hard and Expert. Fastest solver wins.</p>
     <div id="signRow">
@@ -3670,6 +3685,12 @@ const SKILLZ = (function () {
     reset() { tone('sine', 500, 200, 0.2, 0.15); },
   };
   function sfx(n, a) { if (AU.ctx) SFX[n](a); }
+  // iOS suspends Web Audio when another part of the app (Skillz, ads) takes over the audio session; resume it
+  // when the game comes back, otherwise sounds stop or play late.
+  function auWake() { try { if (AU.ctx && AU.ctx.state !== 'running') AU.ctx.resume(); } catch (e) { } }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) auWake(); });
+  window.addEventListener('focus', auWake); window.addEventListener('pageshow', auWake);
+  document.addEventListener('touchstart', auWake, { passive: true });
   // ---- continuous machine sound bed: electric hum, crackle, air, water, steam, motors
   function loopNoise(a) { const b = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const n = a.createBufferSource(); n.buffer = b; n.loop = true; n.start(); return n; }
   function bed() {
@@ -6907,7 +6928,7 @@ const SKILLZ = (function () {
     requestAnimationFrame(frame); requestAnimationFrame(titleFx);
     // Skillz builds only: a cash-match button on Home, and a match that starts as soon as Skillz hands one over
     if (SKILLZ_ONLY) { startSkillzApp(); return; }
-    SKILLZ.init(startSkillzMatch, () => { const sb = $('#skillzBtn'); if (sb && sb.hidden) { sb.hidden = false; sb.addEventListener('click', () => { actx(); sfx('pick'); SKILLZ.launch(); }); } });
+    SKILLZ.init(startSkillzMatch, () => { const sb = $('#skillzBtn'); if (sb && sb.hidden) { sb.hidden = false; document.body.classList.add('hasSkillz'); sb.addEventListener('click', () => { actx(); sfx('pick'); SKILLZ.launch(); }); } });
   }
   try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => (G.sim ? { li: G.li, placed: G.placed } : {})); } catch (e) { }
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);

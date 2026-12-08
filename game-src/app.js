@@ -114,6 +114,12 @@
     reset() { tone('sine', 500, 200, 0.2, 0.15); },
   };
   function sfx(n, a) { if (AU.ctx) SFX[n](a); }
+  // iOS suspends Web Audio when another part of the app (Skillz, ads) takes over the audio session; resume it
+  // when the game comes back, otherwise sounds stop or play late.
+  function auWake() { try { if (AU.ctx && AU.ctx.state !== 'running') AU.ctx.resume(); } catch (e) { } }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) auWake(); });
+  window.addEventListener('focus', auWake); window.addEventListener('pageshow', auWake);
+  document.addEventListener('touchstart', auWake, { passive: true });
   // ---- continuous machine sound bed: electric hum, crackle, air, water, steam, motors
   function loopNoise(a) { const b = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const n = a.createBufferSource(); n.buffer = b; n.loop = true; n.start(); return n; }
   function bed() {
@@ -3351,7 +3357,7 @@
     requestAnimationFrame(frame); requestAnimationFrame(titleFx);
     // Skillz builds only: a cash-match button on Home, and a match that starts as soon as Skillz hands one over
     if (SKILLZ_ONLY) { startSkillzApp(); return; }
-    SKILLZ.init(startSkillzMatch, () => { const sb = $('#skillzBtn'); if (sb && sb.hidden) { sb.hidden = false; sb.addEventListener('click', () => { actx(); sfx('pick'); SKILLZ.launch(); }); } });
+    SKILLZ.init(startSkillzMatch, () => { const sb = $('#skillzBtn'); if (sb && sb.hidden) { sb.hidden = false; document.body.classList.add('hasSkillz'); sb.addEventListener('click', () => { actx(); sfx('pick'); SKILLZ.launch(); }); } });
   }
   try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => (G.sim ? { li: G.li, placed: G.placed } : {})); } catch (e) { }
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
