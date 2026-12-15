@@ -103,7 +103,10 @@ static void CFInstallAlertShim(void) {
     void (^cb)(NSDictionary *) = self.onMatch;
     dispatch_async(dispatch_get_main_queue(), ^{ if (cb) cb(info); });
 }
-- (void)skillzWillExit { }
+// the player left Skillz and is back in the game: SkillzBridgePlugin puts the game's audio back
+- (void)skillzWillExit {
+    dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:@"CFSkillzWillExit" object:nil]; });
+}
 @end
 
 static CFSkillzDelegate *sDelegate;

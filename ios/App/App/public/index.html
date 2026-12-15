@@ -3552,6 +3552,8 @@ const SKILLZ = (function () {
       const p = plugin(); if (!p) return;
       // iOS: Skillz calls tournamentWillBegin while the game is already open, so it arrives as an event
       p.addListener('matchWillBegin', info => begin(Object.assign({ inMatch: true }, info)));
+      // back in the game after leaving the Skillz screens: wake the game's sound
+      p.addListener('skillzDidExit', () => { try { window.dispatchEvent(new Event('focus')); } catch (e) { } });
       // Android: Skillz opens the game activity for the match, so the match is waiting when the game loads
       p.getMatchInfo().then(info => { if (info && info.enabled === false) return; enabled = true; if (onEnabled) onEnabled(info || {}); return begin(info); }).catch(() => {});
     },
@@ -3687,7 +3689,9 @@ const SKILLZ = (function () {
   function sfx(n, a) { if (AU.ctx) SFX[n](a); }
   // iOS suspends Web Audio when another part of the app (Skillz, ads) takes over the audio session; resume it
   // when the game comes back, otherwise sounds stop or play late.
-  function auWake() { try { if (AU.ctx && AU.ctx.state !== 'running') AU.ctx.resume(); } catch (e) { } }
+  function auWake() { try { if (AU.ctx && AU.ctx.state !== 'running') AU.ctx.resume().catch(() => {}); } catch (e) { } }
+  // iOS (WebKit Audio Session API): play like a game, even with the silent switch on, as the Skillz screens do
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) auWake(); });
   window.addEventListener('focus', auWake); window.addEventListener('pageshow', auWake);
   document.addEventListener('touchstart', auWake, { passive: true });

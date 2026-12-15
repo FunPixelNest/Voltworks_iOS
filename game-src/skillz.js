@@ -83,6 +83,8 @@ const SKILLZ = (function () {
       const p = plugin(); if (!p) return;
       // iOS: Skillz calls tournamentWillBegin while the game is already open, so it arrives as an event
       p.addListener('matchWillBegin', info => begin(Object.assign({ inMatch: true }, info)));
+      // back in the game after leaving the Skillz screens: wake the game's sound
+      p.addListener('skillzDidExit', () => { try { window.dispatchEvent(new Event('focus')); } catch (e) { } });
       // Android: Skillz opens the game activity for the match, so the match is waiting when the game loads
       p.getMatchInfo().then(info => { if (info && info.enabled === false) return; enabled = true; if (onEnabled) onEnabled(info || {}); return begin(info); }).catch(() => {});
     },

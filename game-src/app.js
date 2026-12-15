@@ -116,7 +116,9 @@
   function sfx(n, a) { if (AU.ctx) SFX[n](a); }
   // iOS suspends Web Audio when another part of the app (Skillz, ads) takes over the audio session; resume it
   // when the game comes back, otherwise sounds stop or play late.
-  function auWake() { try { if (AU.ctx && AU.ctx.state !== 'running') AU.ctx.resume(); } catch (e) { } }
+  function auWake() { try { if (AU.ctx && AU.ctx.state !== 'running') AU.ctx.resume().catch(() => {}); } catch (e) { } }
+  // iOS (WebKit Audio Session API): play like a game, even with the silent switch on, as the Skillz screens do
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) auWake(); });
   window.addEventListener('focus', auWake); window.addEventListener('pageshow', auWake);
   document.addEventListener('touchstart', auWake, { passive: true });
