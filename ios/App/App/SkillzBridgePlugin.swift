@@ -49,12 +49,19 @@ public class SkillzBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             SkillzBridgePlugin.restoreGameAudio()
         }
+        // back from the Skillz screens (Exit): restore the audio and let the game wake its Web Audio
+        NotificationCenter.default.addObserver(forName: Notification.Name("CFSkillzWillExit"), object: nil, queue: .main) { [weak self] _ in
+            SkillzBridgePlugin.restoreGameAudio()
+            self?.notifyListeners("skillzDidExit", data: [:])
+        }
     }
 
-    /// The game's sounds: mixed with other apps' audio, quiet when the silent switch is on, through the speaker.
+    /// The game's sounds: played even when the ring/silent switch is on silent (the Skillz screens play theirs
+    /// that way too, so with .ambient the game was silent while Skillz wasn't), mixed with other apps' audio.
+    /// The game's own sound button still mutes it.
     static func restoreGameAudio() {
         let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try? s.setActive(true)
     }
 

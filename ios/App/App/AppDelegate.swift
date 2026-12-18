@@ -7,7 +7,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // game sounds play even with the silent switch on (as in the Skillz screens); see SkillzBridgePlugin.restoreGameAudio
+        SkillzBridgePlugin.restoreGameAudio()
         return true
     }
 
