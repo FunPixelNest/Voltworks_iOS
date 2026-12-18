@@ -84,7 +84,7 @@
 	<key>SkillzGameId</key>
 	<string>103424</string>
 	<key>SkillzProduction</key>
-	<false/>
+	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Skillz uses your location to check that cash tournaments are legal where you are.</string>
 	<key>NSCameraUsageDescription</key>

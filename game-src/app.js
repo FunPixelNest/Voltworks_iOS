@@ -429,7 +429,7 @@
   }
   function hint() {
     actx(); G.idle = 0;
-    if (G.skillz) { toast('No hints in cash matches: every player gets the same puzzles.'); return; }
+    if (G.skillz) { toast('No hints in tournament matches: every player gets the same puzzles.'); return; }
     const lv = level();
     if (G.sim.everOn) resetBoard();
     const s = nextHintPart(lv);
